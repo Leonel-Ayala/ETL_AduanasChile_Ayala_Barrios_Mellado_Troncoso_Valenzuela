@@ -661,7 +661,7 @@ def procesar_pregunta(pregunta: str, history: list = None):
     }, 200
 
 
-HTML_PAGE = """<!DOCTYPE html>
+HTML_PAGE = r"""<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8" />
@@ -768,16 +768,22 @@ let sessionHistory = [];
 let lastTable = { columns: [], rows: [] };
 
 async function cargarEstado() {
+  const el = document.getElementById('statusBadge');
   try {
     const r = await fetch('/api/health');
     const d = await r.json();
-    const el = document.getElementById('statusBadge');
     if (d.ok) {
       el.innerText = `PostgreSQL en vivo · ${d.fact_count} hechos cargados`;
     } else {
       el.innerText = 'Sin conexión BD';
     }
-  } catch (e) {}
+  } catch (e) {
+    el.innerText = 'Sin conexión BD';
+  }
+}
+
+function escapeHtml(txt) {
+  return String(txt ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 function renderHistorial() {
@@ -791,7 +797,7 @@ function renderHistorial() {
   }
   box.style.display = 'block';
   list.innerHTML = sessionHistory.map((h, i) =>
-    `<div class="hist-item"><span class="hist-q">T${i+1}: ${h.question}</span><br/><span>${h.answer}</span></div>`
+    `<div class="hist-item"><span class="hist-q">T${i+1}: ${escapeHtml(h.question)}</span><br/><span>${escapeHtml(h.answer)}</span></div>`
   ).join('');
 }
 
@@ -856,9 +862,9 @@ async function enviarPregunta() {
     if (!d.rows || d.rows.length === 0) {
       tableArea.innerHTML = '<div style="color:#94a3b8;">0 filas devueltas por la consulta.</div>';
     } else {
-      let html = '<table><thead><tr>' + d.columns.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+      let html = '<table><thead><tr>' + d.columns.map(c => `<th>${escapeHtml(c)}</th>`).join('') + '</tr></thead><tbody>';
       for (const row of d.rows) {
-        html += '<tr>' + row.map(v => `<td>${formatearCelda(v)}</td>`).join('') + '</tr>';
+        html += '<tr>' + row.map(v => `<td>${escapeHtml(formatearCelda(v))}</td>`).join('') + '</tr>';
       }
       html += '</tbody></table>';
       tableArea.innerHTML = html;
