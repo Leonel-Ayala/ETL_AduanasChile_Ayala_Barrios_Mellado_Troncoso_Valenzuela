@@ -26,18 +26,18 @@ La pauta exige explícitamente: *"al momento de presentar, todas las vistas del 
 
 ---
 
-## 2. Cronograma de Exposición (11 Láminas · 8–10 Minutos + Demo en Vivo)
+## 2. Cronograma de Exposición (12 Láminas · 8–10 Minutos + Demo en Vivo)
 
 | Slide | Tema | Responsable Sugerido | Tiempo | Qué demostrar en pantalla |
 | :---: | :--- | :--- | :---: | :--- |
 | **1–2** | Portada y Continuidad E2 → E3 | **Leonel Ayala** | 1:00 min | Justificación de Metabase (sugerido en pauta, Open Source, sin Power BI) y continuidad del DW. |
 | **3** | 3 Perfiles de Usuarios y Decisiones | **Luis Barrios** | 0:50 min | Ejecutivo (D), Power User (A + Agente), Operativo/Visualizador (R + CSV/XLSX). |
-| **4–5** | Catálogo de 5 KPIs, Arquitectura y Capa SQL | **Héctor Valenzuela** | 1:15 min | Rol `bi_reader` solo lectura, cero secretos, vistas `sql/03_vistas_bi_dar.sql` sin doble conteo y `dag_03` (`max_active_runs=1`). |
+| **4–5** | Arquitectura BI, Capa SQL y Catálogo de 5 KPIs | **Héctor Valenzuela** | 1:20 min | Flujo Docker, rol `bi_reader` solo lectura, cero secretos, vistas `bi.v_dar_*` sin doble conteo, `dag_03` (`max_active_runs=1`) y tabla de los 5 KPIs. |
 | **6 (DEMO 1)** | **Vistas Vacías (`0` filas) → ETL en Vivo** | **Leonel Ayala** | 1:30 min | Mostrar Metabase vacío → Disparar `dag_01` y `dag_02` en Airflow → Refrescar Metabase y ver los 5 KPIs y Tendencia 2026 llenarse en vivo. |
 | **7–8 (DEMO 2)** | **Recorrido DAR: `D → A → R`** | **Alan Troncoso / Leonardo Mellado** | 2:30 min | Nivel D (semáforo `🟢/🟡/🔴`, tendencia y metas) → Click hacia Nivel A (6 filtros, `A3` exportación, `A2`/`A4` sin doble conteo) → Nivel R (`R1` Fichas + `R2` CSV/XLSX + `R3` `etl_audit`). |
 | **9** | Hallazgos Reales y Limitaciones | **Leonardo Mellado** | 1:00 min | Talcahuano líder físico (22,84% nacional vs 60,8% DUS por nodo `0`), China (943,47 USD/t) vs EE.UU. (2.108,16 USD/t) y 9% CEPAL. |
 | **10 (DEMO 3)** | **Agente Conversacional BI (+1 pt)** | **Leonel Ayala** | 1:15 min | Pregunta + seguimiento en `http://localhost:8501` mostrando **memoria de 3 turnos**, anti-alucinación, SQL `SELECT`, origen y **Descargar CSV**. |
-| **11** | **Conclusiones y Toma de Decisiones** | **Todo el Equipo** | 0:30 min | Síntesis de valor estratégico para Aduanas, Hacienda, ProChile y CAMPORT. |
+| **11–12** | **Conclusiones y Cierre (`GRACIAS`)** | **Todo el Equipo** | 0:30 min | Síntesis de valor estratégico para Aduanas, Hacienda, ProChile y CAMPORT, y paso a preguntas individuales. |
 
 ---
 

@@ -103,4 +103,4 @@ Ejecutado por el contenedor `aduanas-bi-agent` (`scripts/agente_conversacional_b
 
 - **Guía de estudio tarjeta por tarjeta (todos los gráficos, tablas, KPIs y Top 10 preguntas trampa):** [`E3_GUIA_ESTUDIO_COMPLETA_EQUIPO.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_GUIA_ESTUDIO_COMPLETA_EQUIPO.md)
 - **Manual técnico maestro y del Agente BI:** [`E3_MANUAL_TECNICO_Y_AGENTE.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_MANUAL_TECNICO_Y_AGENTE.md)
-- **Guion cronológico de defensa (11 láminas · 8–10 min):** [`E3_GUION_DEFENSA_DAR.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_GUION_DEFENSA_DAR.md)
+- **Guion cronológico de defensa (12 láminas · 8–10 min):** [`E3_GUION_DEFENSA_DAR.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_GUION_DEFENSA_DAR.md)
