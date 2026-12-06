@@ -74,6 +74,7 @@ with DAG(
     schedule_interval=None,  # Disparado automáticamente por TriggerDagRunOperator
     start_date=datetime(2026, 1, 1),
     catchup=False,
+    max_active_runs=1,
     tags=["aduanas", "indicadores", "mart", "kpi", "inf-522"],
 ) as dag:
 

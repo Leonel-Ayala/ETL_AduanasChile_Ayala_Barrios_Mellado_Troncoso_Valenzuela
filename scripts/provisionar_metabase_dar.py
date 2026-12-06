@@ -148,14 +148,14 @@ class MetabaseClient:
             time.sleep(3)
         return mapa
 
-    def asegurar_coleccion(self, nombre: str) -> int:
+    def asegurar_coleccion(self, nombre: str) -> tuple:
         r = self.session.get(f"{self.base_url}/api/collection", timeout=10)
         r.raise_for_status()
         for col in r.json():
             if col.get("name") == nombre and not col.get("archived"):
                 col_id = col["id"]
-                self.limpiar_coleccion(col_id)
-                return col_id
+                dash_map, old_cards = self.obtener_items_coleccion(col_id)
+                return col_id, dash_map, old_cards
 
         res = self.session.post(
             f"{self.base_url}/api/collection",
@@ -163,21 +163,40 @@ class MetabaseClient:
             timeout=10,
         )
         res.raise_for_status()
-        return res.json()["id"]
+        return res.json()["id"], {}, []
 
-    def limpiar_coleccion(self, col_id: int):
+    def obtener_items_coleccion(self, col_id: int) -> tuple:
         r = self.session.get(f"{self.base_url}/api/collection/{col_id}/items", timeout=10)
         if r.status_code != 200:
-            return
+            return {}, []
         items = r.json().get("data", [])
+        dashboards = {}
+        old_cards = []
         for it in items:
-            model = it.get("model")
-            item_id = it.get("id")
-            if model == "dashboard":
-                self.session.delete(f"{self.base_url}/api/dashboard/{item_id}", timeout=10)
-            elif model == "card":
-                self.session.delete(f"{self.base_url}/api/card/{item_id}", timeout=10)
-        logger.info(f"Colección {col_id} limpiada para aprovisionamiento idempotente.")
+            if it.get("model") == "dashboard":
+                dashboards[it.get("name")] = it.get("id")
+            elif it.get("model") == "card":
+                old_cards.append(it.get("id"))
+        return dashboards, old_cards
+
+    def eliminar_cards(self, card_ids: list):
+        for cid in card_ids:
+            try:
+                self.session.delete(f"{self.base_url}/api/card/{cid}", timeout=10)
+            except Exception as exc:
+                logger.warning(f"No se pudo eliminar card antigua {cid}: {exc}")
+        if card_ids:
+            logger.info(f"Eliminadas {len(card_ids)} tarjetas antiguas tras actualizar dashboards.")
+
+    def crear_o_reutilizar_dashboard(self, nombre: str, descripcion: str, col_id: int, existing_dashboards: dict, parameters: list = None) -> int:
+        if nombre in existing_dashboards:
+            dash_id = existing_dashboards[nombre]
+            logger.info(f"Reutilizando dashboard existente '{nombre}' (id={dash_id}).")
+            return dash_id
+        return self.crear_card_dashboard_nuevo(nombre, descripcion, col_id, parameters)
+
+    def crear_card_dashboard_nuevo(self, nombre: str, descripcion: str, col_id: int, parameters: list = None) -> int:
+        return self.crear_dashboard(nombre, descripcion, col_id, parameters)
 
     def crear_card_sql(
         self,
@@ -304,13 +323,14 @@ def main():
     client.autenticar_o_inicializar(mb_email, mb_pass, mb_first, mb_last)
     db_id = client.asegurar_bd_postgres(pg_host, pg_port, pg_db, pg_user, pg_pass)
     campos = client.obtener_mapa_campos(db_id)
-    col_id = client.asegurar_coleccion("E3 - Aduanas Chile (DAR)")
+    col_id, existing_dashboards, old_card_ids = client.asegurar_coleccion("E3 - Aduanas Chile (DAR)")
 
-    # Crear primero los 3 Dashboards para obtener sus IDs y armar navegación DAR cruzada
-    dash_d_id = client.crear_dashboard(
+    # Reutilizar IDs existentes (ej. 5, 6, 7) o crear los 3 Dashboards DAR
+    dash_d_id = client.crear_o_reutilizar_dashboard(
         "01. Dashboard Ejecutivo (D) - Aduanas Chile",
-        "Nivel Dashboard (DAR): KPIs principales, metas, estado global y alertas de desviación.",
+        "Nivel Dashboard (DAR): KPIs principales, metas, tendencia temporal y señales visuales de desviación.",
         col_id,
+        existing_dashboards,
     )
 
     params_analysis = [
@@ -321,10 +341,11 @@ def main():
         {"id": "p_via", "name": "Vía Transporte", "slug": "via_transporte", "type": "string/="},
         {"id": "p_atipico", "name": "Clasificación Atípico", "slug": "atipico", "type": "string/="},
     ]
-    dash_a_id = client.crear_dashboard(
+    dash_a_id = client.crear_o_reutilizar_dashboard(
         "02. Analysis Exploratorio (A) - Aduanas Chile",
         "Nivel Analysis (DAR): Filtros dinámicos, evolución temporal 2026 y exploración de desviaciones.",
         col_id,
+        existing_dashboards,
         parameters=params_analysis,
     )
 
@@ -333,10 +354,11 @@ def main():
         {"id": "r_aduana", "name": "Aduana", "slug": "aduana", "type": "string/="},
         {"id": "r_pais", "name": "País Socio", "slug": "pais", "type": "string/="},
     ]
-    dash_r_id = client.crear_dashboard(
+    dash_r_id = client.crear_o_reutilizar_dashboard(
         "03. Reporting y Exportación (R) - Aduanas Chile",
         "Nivel Reporting (DAR): Fichas técnicas de KPIs, auditoría ETL y detalle granular descargable (CSV/XLSX).",
         col_id,
+        existing_dashboards,
         parameters=params_reporting,
     )
 
@@ -402,15 +424,19 @@ def main():
 
     c_semaforo_kpis = client.crear_card_sql(
         "Semáforo Ejecutivo de los 5 KPIs y Metas",
-        "Estado actual, meta/umbral y señal visual de cumplimiento para los 5 KPIs del proyecto.",
+        "Estado actual, señal visual de desviación y meta/umbral para los 5 KPIs del proyecto.",
         db_id, col_id,
         """
         SELECT
             codigo_kpi AS "KPI",
             nombre_kpi AS "Indicador",
             valor_actual AS "Valor Actual",
-            meta_umbral AS "Meta / Umbral",
-            estado_meta AS "Estado"
+            CASE
+                WHEN estado_meta LIKE 'CUMPLE%' THEN '🟢 ' || estado_meta
+                WHEN estado_meta LIKE 'MIXTO%' THEN '🟡 ' || estado_meta
+                ELSE '🔴 ' || estado_meta
+            END AS "Señal / Estado",
+            meta_umbral AS "Meta / Umbral"
         FROM bi.v_dar_kpis_fichas
         ORDER BY codigo_kpi;
         """,
@@ -433,10 +459,10 @@ def main():
         viz_settings={
             "graph.dimensions": ["Aduana"],
             "graph.metrics": ["Export FOB (M USD)"],
-            "graph.x_axis.title_text": "Millones USD (FOB)",
-            "graph.y_axis.title_text": "Aduana",
-            "graph.x_axis.auto_range": False,
-            "graph.x_axis.min": 0,
+            "graph.x_axis.title_text": "Aduana Física",
+            "graph.y_axis.title_text": "Millones USD (FOB)",
+            "graph.y_axis.auto_range": False,
+            "graph.y_axis.min": 0,
             "graph.show_values": True,
         },
     )
@@ -484,11 +510,10 @@ def main():
         viz_settings={
             "graph.dimensions": ["Aduana"],
             "graph.metrics": ["Concentración (%)"],
-            "graph.x_axis.title_text": "% Carga Física Nacional",
-            "graph.y_axis.title_text": "Aduana",
-            "graph.x_axis.auto_range": False,
-            "graph.x_axis.min": 0,
-            "graph.x_axis.max": 45,
+            "graph.x_axis.title_text": "Aduana Física",
+            "graph.y_axis.title_text": "% Carga Física Nacional",
+            "graph.y_axis.auto_range": False,
+            "graph.y_axis.min": 0,
             "graph.show_values": True,
             "graph.show_goal": True,
             "graph.goal_value": 40.0,
@@ -515,10 +540,10 @@ def main():
         viz_settings={
             "graph.dimensions": ["País Destino"],
             "graph.metrics": ["USD por Tonelada"],
-            "graph.x_axis.title_text": "USD por Tonelada (Meta >= 1.200)",
-            "graph.y_axis.title_text": "Socio Comercial",
-            "graph.x_axis.auto_range": False,
-            "graph.x_axis.min": 0,
+            "graph.x_axis.title_text": "País Destino",
+            "graph.y_axis.title_text": "USD por Tonelada (Meta >= 1.200)",
+            "graph.y_axis.auto_range": False,
+            "graph.y_axis.min": 0,
             "graph.show_values": True,
             "graph.show_goal": True,
             "graph.goal_value": 1200.0,
@@ -542,11 +567,11 @@ def main():
         viz_settings={
             "graph.dimensions": ["Socio Comercial"],
             "graph.metrics": ["Participación (%)"],
-            "graph.x_axis.title_text": "% Intercambio Nacional",
-            "graph.y_axis.title_text": "Socio Comercial",
-            "graph.x_axis.auto_range": False,
-            "graph.x_axis.min": 0,
-            "graph.x_axis.max": 40,
+            "graph.x_axis.title_text": "Socio Comercial",
+            "graph.y_axis.title_text": "% Intercambio Nacional",
+            "graph.y_axis.auto_range": False,
+            "graph.y_axis.min": 0,
+            "graph.y_axis.max": 40,
             "graph.show_values": True,
             "graph.show_goal": True,
             "graph.goal_value": 35.0,
@@ -554,26 +579,28 @@ def main():
         },
     )
 
-    c_d_balanza_nac = client.crear_card_sql(
-        "Balanza Nacional: Exportación FOB vs Importación CIF (M USD)",
-        "Comparación directa del flujo total país en millones de dólares.",
+    c_d_tendencia = client.crear_card_sql(
+        "Tendencia Mensual 2026: Exportaciones FOB vs Importaciones CIF (M USD)",
+        "Evolución mensual comparada (FOB vs CIF) para detectar meses de superávit y déficit desde la vista ejecutiva.",
         db_id, col_id,
         """
-        SELECT 'Exportaciones FOB' AS "Flujo", ROUND(total_fob_usd / 1000000.0, 2) AS "Millones USD"
-        FROM bi.v_dar_dashboard_ejecutivo
-        UNION ALL
-        SELECT 'Importaciones CIF' AS "Flujo", ROUND(total_cif_usd / 1000000.0, 2) AS "Millones USD"
-        FROM bi.v_dar_dashboard_ejecutivo;
+        SELECT
+            anio::TEXT || '-' || LPAD(mes::TEXT, 2, '0') AS "Periodo",
+            ROUND(SUM(exportaciones_fob_usd) / 1000000.0, 2) AS "Export FOB (M USD)",
+            ROUND(SUM(importaciones_cif_usd) / 1000000.0, 2) AS "Import CIF (M USD)"
+        FROM bi.v_dar_analysis_operaciones
+        GROUP BY anio, mes
+        ORDER BY anio, mes;
         """,
-        display="bar",
+        display="line",
         viz_settings={
-            "graph.dimensions": ["Flujo"],
-            "graph.metrics": ["Millones USD"],
+            "graph.dimensions": ["Periodo"],
+            "graph.metrics": ["Export FOB (M USD)", "Import CIF (M USD)"],
+            "graph.x_axis.title_text": "Período Mensual (2026)",
             "graph.y_axis.title_text": "Millones USD",
-            "graph.x_axis.title_text": "Flujo Comercial",
             "graph.y_axis.auto_range": False,
             "graph.y_axis.min": 0,
-            "graph.show_values": True,
+            "graph.show_values": False,
         },
     )
 
@@ -599,8 +626,10 @@ def main():
         build_card_dashcard(-12, c_d_kpi5, 23, 12, 12, 8, viz_override={
             "click_behavior": {"type": "link", "linkType": "dashboard", "targetId": dash_a_id}
         }),
-        build_card_dashcard(-13, c_d_kpi2, 31, 0, 12, 7),
-        build_card_dashcard(-14, c_d_balanza_nac, 31, 12, 12, 7, viz_override={
+        build_card_dashcard(-13, c_d_kpi2, 31, 0, 12, 7, viz_override={
+            "click_behavior": {"type": "link", "linkType": "dashboard", "targetId": dash_a_id}
+        }),
+        build_card_dashcard(-14, c_d_tendencia, 31, 12, 12, 7, viz_override={
             "click_behavior": {"type": "link", "linkType": "dashboard", "targetId": dash_a_id}
         }),
     ]
@@ -671,8 +700,8 @@ def main():
         f"""
         SELECT
             anio::TEXT || '-' || LPAD(mes::TEXT, 2, '0') AS "Periodo",
-            ROUND(SUM(CASE WHEN tipo_flujo = 'EXPORTACION' THEN monto_fob_usd ELSE 0 END) / 1000000.0, 2) AS "Export FOB (M USD)",
-            ROUND(SUM(CASE WHEN tipo_flujo = 'IMPORTACION' THEN monto_cif_usd ELSE 0 END) / 1000000.0, 2) AS "Import CIF (M USD)"
+            ROUND(SUM(exportaciones_fob_usd) / 1000000.0, 2) AS "Export FOB (M USD)",
+            ROUND(SUM(importaciones_cif_usd) / 1000000.0, 2) AS "Import CIF (M USD)"
         FROM bi.v_dar_analysis_operaciones
         {where_analysis}
         GROUP BY anio, mes
@@ -701,8 +730,8 @@ def main():
             origen_aduana AS "Origen Aduana",
             SUM(cantidad_operaciones) AS "Operaciones",
             ROUND(SUM(toneladas_totales), 2) AS "Toneladas",
-            ROUND(SUM(monto_fob_usd) / 1000000.0, 2) AS "FOB (M USD)",
-            ROUND(SUM(monto_cif_usd) / 1000000.0, 2) AS "CIF (M USD)"
+            ROUND(SUM(exportaciones_fob_usd) / 1000000.0, 2) AS "Export FOB (M USD)",
+            ROUND(SUM(importaciones_cif_usd) / 1000000.0, 2) AS "Import CIF (M USD)"
         FROM bi.v_dar_analysis_operaciones
         {where_analysis}
         GROUP BY zona_geografica, origen_aduana
@@ -713,8 +742,8 @@ def main():
     )
 
     c_a_paises = client.crear_card_sql(
-        "A3 · Comparativa de Socios: Densidad Económica (USD/Ton)",
-        "Explora causas de desviación en KPI 04 ordenado de mayor a menor valor agregado por tonelada.",
+        "A3 · Comparativa de Socios: Densidad Exportadora (USD/Ton)",
+        "Explora causas de desviación en KPI 04 ordenado de mayor a menor valor agregado por tonelada exportada.",
         db_id, col_id,
         f"""
         SELECT pais AS "País Socio", region AS "Región", fob_m AS "FOB (M USD)", ton AS "Toneladas", usd_ton AS "USD/Ton"
@@ -722,14 +751,15 @@ def main():
             SELECT
                 nombre_pais AS pais,
                 continente_region AS region,
-                ROUND(SUM(monto_fob_usd) / 1000000.0, 2) AS fob_m,
+                ROUND(SUM(exportaciones_fob_usd) / 1000000.0, 2) AS fob_m,
                 ROUND(SUM(toneladas_totales), 2) AS ton,
-                ROUND(SUM(monto_fob_usd) / NULLIF(SUM(toneladas_totales), 0), 2) AS usd_ton,
-                SUM(monto_fob_usd) AS fob_raw
+                ROUND(SUM(exportaciones_fob_usd) / NULLIF(SUM(toneladas_totales), 0), 2) AS usd_ton,
+                SUM(exportaciones_fob_usd) AS fob_raw
             FROM bi.v_dar_analysis_operaciones
             {where_analysis}
+              AND tipo_flujo = 'EXPORTACION'
             GROUP BY nombre_pais, continente_region
-            HAVING SUM(monto_fob_usd) > 0
+            HAVING SUM(exportaciones_fob_usd) > 0
             ORDER BY fob_raw DESC
             LIMIT 12
         ) sub
@@ -739,10 +769,10 @@ def main():
         viz_settings={
             "graph.dimensions": ["País Socio"],
             "graph.metrics": ["USD/Ton"],
-            "graph.x_axis.title_text": "USD / Tonelada",
-            "graph.y_axis.title_text": "País Socio",
-            "graph.x_axis.auto_range": False,
-            "graph.x_axis.min": 0,
+            "graph.x_axis.title_text": "País Socio",
+            "graph.y_axis.title_text": "USD / Tonelada",
+            "graph.y_axis.auto_range": False,
+            "graph.y_axis.min": 0,
             "graph.show_values": True,
             "graph.show_goal": True,
             "graph.goal_value": 1200.0,
@@ -753,7 +783,7 @@ def main():
 
     c_a_banderas = client.crear_card_sql(
         "A4 · Auditoría de Gobernanza: Atípicos y Estimaciones Normativas",
-        "Muestra el impacto de las 4 banderas booleanas de calidad en los datos filtrados.",
+        "Muestra el impacto de las 4 banderas booleanas de calidad en los datos filtrados sin doble conteo de flujos.",
         db_id, col_id,
         f"""
         SELECT
@@ -762,7 +792,7 @@ def main():
             origen_montos AS "Origen Montos",
             SUM(cantidad_operaciones) AS "Operaciones",
             ROUND(SUM(toneladas_totales), 2) AS "Toneladas",
-            ROUND((SUM(monto_fob_usd) + SUM(monto_cif_usd)) / 1000000.0, 2) AS "Monto Total (M USD)"
+            ROUND(SUM(intercambio_comercial_usd) / 1000000.0, 2) AS "Intercambio (M USD)"
         FROM bi.v_dar_analysis_operaciones
         {where_analysis}
         GROUP BY tipo_flujo, clasificacion_atipico, origen_montos
@@ -789,10 +819,10 @@ def main():
         viz_settings={
             "graph.dimensions": ["Vía de Transporte"],
             "graph.metrics": ["Toneladas"],
-            "graph.x_axis.title_text": "Toneladas Físicas",
-            "graph.y_axis.title_text": "Vía de Transporte",
-            "graph.x_axis.auto_range": False,
-            "graph.x_axis.min": 0,
+            "graph.x_axis.title_text": "Vía de Transporte",
+            "graph.y_axis.title_text": "Toneladas Físicas",
+            "graph.y_axis.auto_range": False,
+            "graph.y_axis.min": 0,
             "graph.show_values": True,
         },
         template_tags=t_tags,
@@ -954,6 +984,7 @@ def main():
         build_card_dashcard(-4, c_r_audit, 17, 0, 24, 5),
     ]
     client.actualizar_dashboard_completo(dash_r_id, dashcards_r, parameters=params_reporting)
+    client.eliminar_cards(old_card_ids)
 
     logger.info("=== APROVISIONAMIENTO METABASE DAR COMPLETADO CON ÉXITO ===")
     logger.info(f"01. Dashboard Ejecutivo (D): http://localhost:3000/dashboard/{dash_d_id}")

@@ -26,7 +26,7 @@ logger = logging.getLogger("aduanas.bi_agent")
 
 FORBIDDEN_SQL_PATTERN = re.compile(
     r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|COPY|"
-    r"EXECUTE|CALL|DO|PG_SLEEP|PG_AUTHID|PG_SHADOW|PG_USER|CURRENT_SETTING|SET)\b",
+    r"EXECUTE|CALL|DO|PG_SLEEP|PG_AUTHID|PG_SHADOW|PG_USER|PG_ROLES|PG_STAT_ACTIVITY|CURRENT_SETTING|SET)\b",
     re.IGNORECASE,
 )
 
@@ -46,7 +46,7 @@ Esquemas disponibles en PostgreSQL (aduanas_dw):
 6. bi.v_dar_dashboard_ejecutivo(total_operaciones, total_exportaciones_reg, total_importaciones_reg, total_fob_usd, total_cif_usd, saldo_comercial_usd, estado_balanza_nacional, tasa_cobertura_global_pct, total_toneladas, incidencia_logistica_promedio_pct, max_concentracion_aduana_pct, alertas_cuello_botella, max_participacion_socio_pct, alertas_sobreexposicion, paises_valor_agregado, total_paises_export, registros_atipicos, registros_aduana_estimada, registros_montos_estimados)
 7. bi.v_dar_kpis_fichas(codigo_kpi, nombre_kpi, objetivo, formula, fuente, periodicidad, meta_umbral, usuario_responsable, decision_apoyada, valor_actual, estado_meta)
 8. bi.v_dar_kpi01_aduana_resumen(codigo_aduana, nombre_aduana, zona_geografica, exportaciones_fob_usd, importaciones_cif_usd, saldo_comercial_usd, tasa_cobertura_pct, estado_balanza, estado_meta)
-9. bi.v_dar_analysis_operaciones(anio, mes, nombre_mes, trimestre, tipo_flujo, codigo_aduana, nombre_aduana, zona_geografica, nombre_pais, continente_region, nombre_via_transporte, origen_aduana, origen_montos, clasificacion_atipico, aduana_estimada, montos_estimados, peso_estimado, es_atipico, cantidad_operaciones, toneladas_totales, monto_fob_usd, monto_cif_usd, costo_logistico_usd, usd_por_tonelada)
+9. bi.v_dar_analysis_operaciones(anio, mes, nombre_mes, trimestre, tipo_flujo, codigo_aduana, nombre_aduana, zona_geografica, nombre_pais, continente_region, nombre_via_transporte, origen_aduana, origen_montos, clasificacion_atipico, aduana_estimada, montos_estimados, peso_estimado, es_atipico, cantidad_operaciones, toneladas_totales, monto_fob_usd, monto_cif_usd, costo_logistico_usd, exportaciones_fob_usd, importaciones_cif_usd, intercambio_comercial_usd, usd_por_tonelada)
 10. bi.v_dar_auditoria_etl(id_audit, dag_id, fuente, duracion_seg, filas_leidas, filas_cargadas, porcentaje_nulos, estado)
 """
 
@@ -176,7 +176,8 @@ def consultar_gemini_sql(pregunta: str, history: list = None, error_previo: str 
         "Reglas estrictas:\n"
         "- Usa exclusivamente SELECT o WITH (sin punto y coma al final) y máximo 20 filas.\n"
         "- Los valores de texto en columnas como nombre_pais, nombre_aduana, tipo_flujo ('EXPORTACION'/'IMPORTACION'), nombre_via_transporte están en MAYÚSCULAS y SIN TILDES (ej. 'CHINA', 'BRASIL', 'VALPARAISO', 'MEXICO', 'PERU', 'BELGICA', 'MARITIMA', 'AEREA'; excepto 'ESPAÑA' que conserva la Ñ). Usa siempre MAYÚSCULAS SIN TILDES.\n"
-        "- REGLA CRÍTICA DE FLUJOS: En `bi.v_dar_analysis_operaciones` y `bi.v_dar_reporting_detalle`, siempre que se pregunte por `FOB` o `Exportaciones` usa `SUM(CASE WHEN tipo_flujo = 'EXPORTACION' THEN monto_fob_usd ELSE 0 END)` (o filtra `tipo_flujo = 'EXPORTACION'`), y para `CIF` o `Importaciones` usa `SUM(CASE WHEN tipo_flujo = 'IMPORTACION' THEN monto_cif_usd ELSE 0 END)` (o filtra `tipo_flujo = 'IMPORTACION'`). Nunca sumes `monto_fob_usd` ni `monto_cif_usd` mezclando ambos flujos.\n"
+        "- Las columnas booleanas (`alerta_cuello_botella`, `alerta_sobreexposicion`, `cumple_meta`, `es_atipico`, `aduana_estimada`, `montos_estimados`, `peso_estimado`) son tipo `BOOLEAN` en PostgreSQL: compáralas SIEMPRE con `TRUE` o `FALSE` (ej. `alerta_cuello_botella = TRUE`), nunca con `'SI'` ni `'NO'`.\n"
+        "- REGLA CRÍTICA DE FLUJOS: En `bi.v_dar_analysis_operaciones`, usa SIEMPRE `SUM(exportaciones_fob_usd)` para exportaciones FOB, `SUM(importaciones_cif_usd)` para importaciones CIF y `SUM(intercambio_comercial_usd)` para intercambio total. Si consultas `bi.v_dar_reporting_detalle`, filtra `tipo_flujo = 'EXPORTACION'` o `'IMPORTACION'` (nunca sumes `monto_fob_usd` ni `monto_cif_usd` mezclando ambos flujos).\n"
         "- Para valor por tonelada (USD/Ton) agregado usa SIEMPRE `ROUND(SUM(monto_fob_usd) / NULLIF(SUM(toneladas_totales), 0), 2)`.\n"
         "- Para cruces por mes, país, aduana, flujo o totales nacionales mensuales usa `bi.v_dar_analysis_operaciones` con `GROUP BY` (NO uses filas sin agrupar de `mart.kpi_01` para totales país porque `mart.kpi_01` está desglosado por aduana y mes).\n"
         "- Para los 5 KPIs agregados oficiales usa `mart.kpi_01_balanza_comercial_aduana`..`kpi_05` o `bi.v_dar_kpis_fichas`.\n"
@@ -206,11 +207,17 @@ def consultar_gemini_sql(pregunta: str, history: list = None, error_previo: str 
     return None
 
 
-def redactar_con_gemini(pregunta: str, origin: str, columns: list, rows: list, history: list = None):
+def redactar_con_gemini(pregunta: str, origin: str, columns: list, rows: list, history: list = None, total_dw: int = 0):
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key or not rows:
+    if not api_key or total_dw == 0:
         return None
-    datos_json = json.dumps({"columns": columns, "rows": rows[:15]}, ensure_ascii=False)
+    if rows:
+        datos_texto = json.dumps({"columns": columns, "rows": rows[:15]}, ensure_ascii=False)
+    else:
+        datos_texto = (
+            f"0 filas (ningún registro cumplió la condición del filtro sobre un total de {total_dw:,} operaciones reales en el DW). "
+            "Explica con exactitud que el resultado verificado es 0 / ninguno sin inventar cifras."
+        )
     ctx_hist = formatear_historial(history or [])
     prompt = (
         "Responde en español de forma clara, precisa y profesional en 2 a 4 oraciones completas usando "
@@ -218,7 +225,7 @@ def redactar_con_gemini(pregunta: str, origin: str, columns: list, rows: list, h
         f"{ctx_hist}"
         f"Pregunta actual: {pregunta}\n"
         f"Origen de los datos: {origin}\n"
-        f"Datos devueltos por PostgreSQL: {datos_json}"
+        f"Datos devueltos por PostgreSQL: {datos_texto}"
     )
     data, _ = _llamar_gemini(
         {
@@ -297,6 +304,8 @@ LIMIT 12
             "1.200",
             "804",
             "2236",
+            "943",
+            "2108",
             "kpi 4",
             "kpi 04",
             "commodity",
@@ -413,14 +422,15 @@ SELECT
     mes,
     nombre_mes,
     SUM(cantidad_operaciones) AS operaciones,
-    ROUND(SUM(monto_fob_usd), 2) AS export_fob_usd,
-    ROUND(SUM(monto_cif_usd), 2) AS import_cif_usd,
+    ROUND(SUM(exportaciones_fob_usd), 2) AS export_fob_usd,
+    ROUND(SUM(importaciones_cif_usd), 2) AS import_cif_usd,
+    ROUND(SUM(exportaciones_fob_usd) - SUM(importaciones_cif_usd), 2) AS saldo_comercial_usd,
     ROUND(SUM(toneladas_totales), 2) AS toneladas
 FROM bi.v_dar_analysis_operaciones
 GROUP BY anio, mes, nombre_mes
 ORDER BY anio, mes
         """.strip()
-        origin = "Vista analítica `bi.v_dar_analysis_operaciones` agrupada por `dw.dim_tiempo`."
+        origin = "Vista analítica `bi.v_dar_analysis_operaciones` agrupada por `dw.dim_tiempo` con flujos FOB y CIF aislados."
         return "monthly", sql, origin
 
     # 9. Fichas / metas / usuarios / decisiones
@@ -594,6 +604,28 @@ def procesar_pregunta(pregunta: str, history: list = None):
             "mode": "Protección de Seguridad Activa",
         }, 200
 
+    try:
+        _, cnt_rows, _, modo_cnt = ejecutar_consulta_segura("SELECT COUNT(*) FROM dw.fact_comercio_exterior")
+        total_dw = int(cnt_rows[0][0]) if cnt_rows else 0
+    except Exception:
+        total_dw = 0
+        modo_cnt = "bi_reader (solo lectura)"
+
+    if total_dw == 0:
+        intent_empty, sql_empty, origin_empty = router_nl_to_sql_local(pregunta)
+        return {
+            "answer": (
+                "Actualmente no existen registros cargados en el Data Warehouse (0 filas). "
+                "Esto confirma que las vistas parten vacías previo al ETL; ejecute los DAGs en Apache Airflow "
+                "para poblar los indicadores y vuelva a consultar."
+            ),
+            "origin": f"{origin_empty} | Conexión: {modo_cnt}",
+            "sql": sql_empty,
+            "columns": [],
+            "rows": [],
+            "mode": "Motor NL-to-SQL Verificable + PostgreSQL en vivo (BD vacía)",
+        }, 200
+
     gemini_plan = consultar_gemini_sql(pregunta, history=history)
     used_gemini = False
     if gemini_plan:
@@ -608,7 +640,7 @@ def procesar_pregunta(pregunta: str, history: list = None):
                     if rows2:
                         columns, rows, sql_exec, modo_conn = cols2, rows2, sql2, modo2
             origin = gemini_plan.get("origin", "Consulta generada sobre PostgreSQL (aduanas_dw)")
-            answer = redactar_con_gemini(pregunta, origin, columns, rows, history=history)
+            answer = redactar_con_gemini(pregunta, origin, columns, rows, history=history, total_dw=total_dw)
             if not answer:
                 answer = redactar_respuesta_determinista("generic", columns, rows)
             used_gemini = True
@@ -632,7 +664,7 @@ def procesar_pregunta(pregunta: str, history: list = None):
                 try:
                     columns, rows, sql_exec, modo_conn = ejecutar_consulta_segura(retry_plan["sql"])
                     origin = retry_plan.get("origin", "Consulta corregida sobre PostgreSQL (aduanas_dw)")
-                    answer = redactar_con_gemini(pregunta, origin, columns, rows, history=history) or redactar_respuesta_determinista("generic", columns, rows)
+                    answer = redactar_con_gemini(pregunta, origin, columns, rows, history=history, total_dw=total_dw) or redactar_respuesta_determinista("generic", columns, rows)
                     return {
                         "answer": answer,
                         "origin": f"{origin} | Conexión: {modo_conn}",

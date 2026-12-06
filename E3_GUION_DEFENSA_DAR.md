@@ -26,17 +26,18 @@ La pauta exige explícitamente: *"al momento de presentar, todas las vistas del 
 
 ---
 
-## 2. Cronograma de Exposición (8–10 Minutos + Demo en Vivo)
+## 2. Cronograma de Exposición (11 Láminas · 8–10 Minutos + Demo en Vivo)
 
 | Slide | Tema | Responsable Sugerido | Tiempo | Qué demostrar en pantalla |
 | :---: | :--- | :--- | :---: | :--- |
-| **1–2** | Portada y Continuidad E2 → E3 | **Leonel Ayala** | 1:00 min | Justificación de Metabase (sugerido en pauta, Open Source, sin Power BI) y arquitectura Docker. |
-| **3** | 3 Perfiles de Usuarios y Decisiones | **Luis Barrios** | 1:00 min | Ejecutivo (Aduanas/Hacienda), Power User (ProChile/SUBREI), Operativo (CAMPORT/Terminal). |
-| **4–5** | Catálogo de 5 KPIs, Seguridad y Estabilidad | **Héctor Valenzuela** | 1:15 min | Rol `bi_reader` solo lectura, cero secretos en código, vistas `sql/03_vistas_bi_dar.sql` listas con 0 filas. |
-| **DEMO 1** | **Ejecución ETL en Vivo (Vistas Vacías → Datos)** | **Leonel Ayala** | 1:30 min | Mostrar Metabase vacío → Disparar `dag_01` y `dag_02` en Airflow → Refrescar Metabase y ver los 5 KPIs llenarse en vivo. |
-| **6–7** | **Recorrido DAR: Dashboard → Analysis → Reporting** | **Alan Troncoso / Leonardo Mellado** | 2:30 min | Mostrar Nivel D (semáforos y metas) → Navegar a Nivel A (filtros Mes/Aduana/País/Atípicos) → Navegar a Nivel R (Fichas KPI + descarga CSV/XLSX + `etl_audit`). |
-| **8** | Hallazgos Reales y Limitaciones | **Leonardo Mellado** | 1:00 min | Talcahuano líder físico (22,84%), brecha China (943 USD/t) vs EE.UU. (2.108 USD/t), DIN centralizada (`aduana_estimada = TRUE`) y 9% CEPAL. |
-| **9–10** | **Agente Conversacional (+1 pt) y Cierre** | **Leonel / Todo el Equipo** | 1:15 min | Hacer 1 pregunta + seguimiento en `http://localhost:8501` demostrando **memoria de 3 turnos**, SQL real, origen y botón **Descargar CSV**. |
+| **1–2** | Portada y Continuidad E2 → E3 | **Leonel Ayala** | 1:00 min | Justificación de Metabase (sugerido en pauta, Open Source, sin Power BI) y continuidad del DW. |
+| **3** | 3 Perfiles de Usuarios y Decisiones | **Luis Barrios** | 0:50 min | Ejecutivo (D), Power User (A + Agente), Operativo/Visualizador (R + CSV/XLSX). |
+| **4–5** | Catálogo de 5 KPIs, Arquitectura y Capa SQL | **Héctor Valenzuela** | 1:15 min | Rol `bi_reader` solo lectura, cero secretos, vistas `sql/03_vistas_bi_dar.sql` sin doble conteo y `dag_03` (`max_active_runs=1`). |
+| **6 (DEMO 1)** | **Vistas Vacías (`0` filas) → ETL en Vivo** | **Leonel Ayala** | 1:30 min | Mostrar Metabase vacío → Disparar `dag_01` y `dag_02` en Airflow → Refrescar Metabase y ver los 5 KPIs y Tendencia 2026 llenarse en vivo. |
+| **7–8 (DEMO 2)** | **Recorrido DAR: `D → A → R`** | **Alan Troncoso / Leonardo Mellado** | 2:30 min | Nivel D (semáforo `🟢/🟡/🔴`, tendencia y metas) → Click hacia Nivel A (6 filtros, `A3` exportación, `A2`/`A4` sin doble conteo) → Nivel R (`R1` Fichas + `R2` CSV/XLSX + `R3` `etl_audit`). |
+| **9** | Hallazgos Reales y Limitaciones | **Leonardo Mellado** | 1:00 min | Talcahuano líder físico (22,84% nacional vs 60,8% DUS por nodo `0`), China (943,47 USD/t) vs EE.UU. (2.108,16 USD/t) y 9% CEPAL. |
+| **10 (DEMO 3)** | **Agente Conversacional BI (+1 pt)** | **Leonel Ayala** | 1:15 min | Pregunta + seguimiento en `http://localhost:8501` mostrando **memoria de 3 turnos**, anti-alucinación, SQL `SELECT`, origen y **Descargar CSV**. |
+| **11** | **Conclusiones y Toma de Decisiones** | **Todo el Equipo** | 0:30 min | Síntesis de valor estratégico para Aduanas, Hacienda, ProChile y CAMPORT. |
 
 ---
 
@@ -69,4 +70,6 @@ Si el docente elige cualquier KPI del 1 al 5, **sigan este guion exacto de 4 pas
 4. **¿Qué diferencia hay entre Dashboard, Analysis y Reporting en su diseño?**  
    *Respuesta:* **Dashboard (D)** entrega tarjetas macro y semáforos de cumplimiento para el Ejecutivo; **Analysis (A)** incorpora 6 filtros interactivos, series mensuales 2026 y banderas de gobernanza para que el Power User investigue causas; **Reporting (R)** entrega las fichas formales, auditoría ETL y registros granulares descargables en CSV/XLSX para el perfil Operativo.
 5. **¿Cómo verifican que el Agente Conversacional (+1 pt) no inventa datos ni expone secretos?**  
-   *Respuesta:* El agente consulta en vivo `aduanas_dw` usando `bi_reader` en modo `readonly=True`, valida por regex que la consulta sea únicamente `SELECT` o `WITH`, bloquea palabras sensibles (`password`, `.env`, `fernet`), usa memoria acotada de 3 turnos para seguimientos, posee respaldo determinista local y muestra siempre la consulta SQL exacta, el origen (tabla/vista y fórmula), la tabla real de PostgreSQL y descarga en CSV.
+   *Respuesta:* El agente consulta en vivo `aduanas_dw` usando `bi_reader` en modo `readonly=True`, valida por regex que la consulta sea únicamente `SELECT` o `WITH`, bloquea palabras sensibles (`password`, `.env`, `fernet`), **nunca invoca al LLM cuando la BD está vacía (`0` hechos)** y reporta honestamente `0` coincidencias si ningún registro cumple un filtro, usa memoria acotada de 3 turnos, posee respaldo determinista local y muestra siempre el SQL exacto, el origen (tabla/vista y fórmula), la tabla real y descarga en CSV.
+6. **¿Por qué Talcahuano marca 60,8% de concentración cuando corre solo `dag_02` (Exportaciones) y baja a 22,84% cuando corren ambos DAGs?**  
+   *Respuesta:* Porque `KPI 03` divide las toneladas de cada aduana física (`codigo_aduana <> 0`) entre el **total nacional completo (Exportaciones DUS + Importaciones DIN)**. Cuando solo hay exportaciones DUS (que sí informan puerto), Talcahuano es el `60,8%` de la carga exportada. Al cargar importaciones DIN (que no publican código de aduana y van a `codigo_aduana = 0`), el denominador nacional sube a `1.183.524,45` toneladas; mantenemos ese total en el denominador para no inflar artificialmente los puertos reales (`270.352 / 1.183.524 = 22,84%`) y ocultamos el nodo `0` del gráfico físico transparentándolo en Analysis (`A2`).

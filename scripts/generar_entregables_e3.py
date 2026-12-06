@@ -67,7 +67,7 @@ def obtener_datos_reales():
         SELECT nombre_aduana, ROUND(exportaciones_fob_usd/1e6, 2), ROUND(importaciones_cif_usd/1e6, 2),
                ROUND(saldo_comercial_usd/1e6, 2), tasa_cobertura_pct, estado_meta
         FROM bi.v_dar_kpi01_aduana_resumen
-        ORDER BY exportaciones_fob_usd DESC, importaciones_cif_usd DESC
+        ORDER BY (exportaciones_fob_usd + importaciones_cif_usd) DESC
         LIMIT 8;
     """)
     kpi01 = cur.fetchall()
@@ -220,31 +220,28 @@ def generar_informe_pdf(datos: dict, out_path: Path):
     story.append(Paragraph("2. Perfiles de Usuarios, Necesidades y Decisiones", s_h1))
     perfiles = [
         [
-            "1. Ejecutivo\n(Director Nacional de Aduanas / Subsecretaría de Hacienda)",
+            "<b>Perfil:</b> Ejecutivo\n<b>Rol:</b> Director Nacional de Aduanas / Subsecretaría de Hacienda\n<b>Consumo:</b> Macro / Agregado (Nivel D)",
             "Mensual\n(Cierre contable)",
-            "Macro / Agregado\n(Nivel Dashboard D)",
-            "¿Existe superávit o déficit global? ¿Qué aduanas cumplen la meta de cobertura? ¿Dónde priorizar inversión?",
+            "¿Existe superávit o déficit global? ¿Qué aduanas cumplen la meta de cobertura? ¿Cuál es la tendencia mensual 2026?",
             "Asignar presupuesto de ampliación portuaria y proyectar recaudación tributaria/arancelaria.",
         ],
         [
-            "2. Power User\n(Analista Senior ProChile / SUBREI)",
+            "<b>Perfil:</b> Power User\n<b>Rol:</b> Analista Senior ProChile / SUBREI\n<b>Consumo:</b> Multidimensional segmentado (Nivel A + Agente BI)",
             "Semanal / Mensual",
-            "Multidimensional segmentado\n(Nivel Analysis A + Agente BI)",
             f"¿Qué socios pagan mayor valor agregado (USD/Ton)? ¿Por qué China rinde {china_va:,.2f} USD/t vs EE.UU. {eeuu_va:,.2f} USD/t? ¿Hay sobreexposición >35%?",
             "Focalizar misiones comerciales, ferias y tratados internacionales hacia productos elaborados.",
         ],
         [
-            "3. Usuario Operativo / Visualizador\n(Jefe Terminal Portuario / CAMPORT)",
+            "<b>Perfil:</b> Usuario Operativo / Visualizador\n<b>Rol:</b> Jefe Terminal Portuario / CAMPORT\n<b>Consumo:</b> Detallado / Transaccional (Nivel R + Descarga)",
             "Semanal / Operativa",
-            "Detallado / Transaccional\n(Nivel Reporting R + Descarga)",
             "¿Qué puerto supera o se acerca al 40% de carga nacional? ¿Qué incidencia tienen flete y seguro según vía de transporte?",
             "Redistribuir fiscalizadores, turnos de grúas, mitigar congestión y auditar tarifas navieras.",
         ],
     ]
     story.append(make_table(
-        ["Perfil y Rol", "Frecuencia", "Nivel de Detalle y Vista", "Preguntas Clave", "Decisión que Apoya"],
+        ["Perfil, Rol y Forma de Consumo", "Frecuencia", "Preguntas Clave", "Decisión que Apoya"],
         perfiles,
-        col_widths=[1.4 * inch, 0.85 * inch, 1.25 * inch, 1.8 * inch, 1.7 * inch],
+        col_widths=[1.85 * inch, 0.9 * inch, 2.3 * inch, 1.95 * inch],
     ))
 
     # 3. FICHAS COMPLETAS DE LOS 5 KPIs
@@ -279,18 +276,18 @@ def generar_informe_pdf(datos: dict, out_path: Path):
     dar_rows = [
         [
             "D · Dashboard Ejecutivo\n(01. Dashboard Ejecutivo)",
-            "6 tarjetas macro ($ M compactas), Semáforo de los 5 KPIs, balanza nacional FOB vs. CIF y 5 gráficos KPI con escalas desde 0 y líneas de meta.",
-            "Click Behavior directo hacia Analysis + Barra superior de navegación DAR.",
+            "6 tarjetas macro ($ M compactas), Semáforo visual (Verde/Amarillo/Rojo) de los 5 KPIs, Tendencia Mensual 2026 (FOB vs. CIF) y 5 gráficos KPI con escalas desde 0 y líneas de meta.",
+            "Click Behavior directo hacia Analysis en los 6 gráficos + Barra superior de navegación DAR.",
         ],
         [
             "A · Analysis Exploratorio\n(02. Analysis Exploratorio)",
-            "Serie temporal mensual 2026 (Enero–Octubre), ranking USD/Ton por socio, segmentación por zona geográfica y auditoría de banderas booleanas.",
-            "6 Filtros interactivos (Mes, Aduana, País, Flujo, Vía, Atípico) conectados a vistas <code>bi.v_dar_analysis_operaciones</code>.",
+            "Serie temporal mensual 2026 (Enero–Octubre), volumen por vía (barras horizontales), densidad exportadora USD/Ton por socio, segmentación por zona (flujos aislados) y auditoría de banderas.",
+            "6 Filtros interactivos (Mes, Aduana, País, Flujo, Vía, Atípico) conectados a <code>bi.v_dar_analysis_operaciones</code>.",
         ],
         [
             "R · Reporting y Exportación\n(03. Reporting y Exportación)",
-            "Fichas técnicas vivas de los 5 KPIs, tabla granular de hasta 1.000 operaciones auditables y bitácora de ejecución Airflow (<code>etl_audit</code>).",
-            "Descarga directa en CSV, Excel (.xlsx) y JSON por tabla + Exportación PDF del dashboard.",
+            "Fichas técnicas vivas de los 5 KPIs (<code>R1</code>), detalle granular de hasta 1.000 operaciones auditables (<code>R2</code>) y bitácora de ejecución Airflow (<code>R3 · etl_audit</code>).",
+            "Descarga directa en CSV, Excel (.xlsx) y JSON por tabla + Exportación PDF del dashboard + 3 filtros.",
         ],
     ]
     story.append(make_table(
@@ -299,12 +296,40 @@ def generar_informe_pdf(datos: dict, out_path: Path):
         col_widths=[1.6 * inch, 3.0 * inch, 2.4 * inch],
     ))
 
-    story.append(Paragraph("4.2. Protocolo de Estabilidad ante Vistas Vacías (Demo en Vivo)", s_h2))
+    story.append(Paragraph("4.2. Consultas, Vistas SQL y Buenas Prácticas Visuales", s_h2))
     story.append(Paragraph(
-        "Todas las vistas del esquema <code>bi</code> (<code>sql/03_vistas_bi_dar.sql</code>) utilizan <code>COALESCE</code>, "
-        "<code>NULLIF</code> y verificación de conteo (<code>WHERE total_operaciones > 0</code>). Al ejecutar el script "
-        "<code>scripts/preparar_demo_vacia.py</code> previo a la presentación, las 21 tarjetas de Metabase devuelven 0 filas limpiamente sin errores SQL; "
-        "tras disparar Airflow (<code>dag_01</code>, <code>dag_02</code>, <code>dag_03</code>), el BI se puebla automáticamente al refrescar.",
+        "El esquema dedicado <code>bi</code> (<code>sql/03_vistas_bi_dar.sql</code>) encapsula la lógica analítica sobre "
+        "<code>dw.*</code> y <code>mart.*</code>, evitando doble conteo al aislar <code>exportaciones_fob_usd</code>, "
+        "<code>importaciones_cif_usd</code> e <code>intercambio_comercial_usd</code>. Además, <code>dag_03_indicadores_mart</code> "
+        "usa <code>max_active_runs=1</code> para serializar cálculos si <code>dag_01</code> y <code>dag_02</code> finalizan simultáneamente.",
+        s_body,
+    ))
+    vistas_rows = [
+        ["<code>bi.v_dar_dashboard_ejecutivo</code>", "Nivel D (Tarjetas macro)", "Consolida FOB, CIF, saldo, cobertura, toneladas y conteo de banderas con <code>WHERE total_operaciones > 0</code>."],
+        ["<code>bi.v_dar_kpis_fichas</code>", "Nivel D (Semáforo) y R1", "Expone metadatos de pauta, fórmulas, responsables, decisiones, valores en vivo y señal de cumplimiento."],
+        ["<code>bi.v_dar_kpi01_aduana_resumen</code>", "Nivel D (KPI 01)", "Agrupa FOB, CIF, saldo y cobertura (<code>NULL</code> si CIF=0) por aduana física y nodo centralizado <code>0</code>."],
+        ["<code>bi.v_dar_analysis_operaciones</code>", "Nivel D (Tendencia) y A1–A5", "Cubo dimensional con <code>exportaciones_fob_usd</code>, <code>importaciones_cif_usd</code> e <code>intercambio_comercial_usd</code> aislados."],
+        ["<code>bi.v_dar_reporting_detalle</code>", "Nivel R2 (Descarga)", "Respaldo granular por declaración para exportación CSV/XLSX filtrable por flujo, aduana y país."],
+        ["<code>bi.v_dar_auditoria_etl</code>", "Nivel R3 (Auditoría)", "Lee <code>public.etl_audit</code> para evidenciar corridas <code>SUCCESS</code> / <code>FAILED</code> y calidad de nulos."],
+    ]
+    story.append(make_table(
+        ["Vista SQL (Esquema bi)", "Uso en DAR", "Transformaciones y Resguardo Técnico"],
+        vistas_rows,
+        col_widths=[1.95 * inch, 1.45 * inch, 3.6 * inch],
+    ))
+    story.append(Paragraph(
+        "<b>Buenas prácticas visuales aplicadas:</b> todos los gráficos de barras, líneas y barras horizontales (<code>row</code>) "
+        "fijan <code>y_axis.auto_range = False</code> y <code>y_axis.min = 0</code> (corrigiendo el eje numérico horizontal en gráficos "
+        "<code>row</code> de Metabase v0.65), evitan gráficos circulares en magnitudes comparativas, muestran etiquetas de valor y líneas de meta/alerta.",
+        s_body,
+    ))
+
+    story.append(Paragraph("4.3. Protocolo de Estabilidad ante Vistas Vacías (Demo en Vivo)", s_h2))
+    story.append(Paragraph(
+        "Todas las vistas del esquema <code>bi</code> utilizan <code>COALESCE</code>, <code>NULLIF</code> y verificación de conteo. "
+        "Al ejecutar <code>scripts/preparar_demo_vacia.py --incluir-auditoria</code> previo a la presentación, las 21 tarjetas de Metabase "
+        "devuelven 0 filas limpiamente sin errores SQL; tras disparar Airflow (<code>dag_01</code>, <code>dag_02</code> -> <code>dag_03</code>), "
+        "el BI se puebla automáticamente al refrescar.",
         s_body,
     ))
 
@@ -334,14 +359,39 @@ def generar_informe_pdf(datos: dict, out_path: Path):
         col_widths=[1.6 * inch, 2.8 * inch, 2.6 * inch],
     ))
 
-    story.append(Paragraph("5.1. Limitaciones de Origen y Gobernanza de Datos", s_h2))
+    story.append(Paragraph("5.1. Evidencia Empírica por Aduana y Socio Comercial (PostgreSQL en Vivo)", s_h2))
+    aduanas_ev = [
+        [r[0], f"${float(r[1]):,.2f}M", f"${float(r[2]):,.2f}M", f"${float(r[3]):,.2f}M", f"{r[4]}%" if r[4] is not None else "NULL", r[5]]
+        for r in datos["kpi01"][:6]
+    ]
+    story.append(make_table(
+        ["Aduana / Nodo", "Export FOB", "Import CIF", "Saldo Neto", "Cobertura", "Estado Meta"],
+        aduanas_ev,
+        col_widths=[2.2 * inch, 0.9 * inch, 0.9 * inch, 0.9 * inch, 0.85 * inch, 1.25 * inch],
+    ))
+    story.append(Spacer(1, 0.1 * inch))
+    socios_ev = [
+        [r[0], f"${float(r[1]):,.2f}M", f"{float(r[2]):,.1f} t", f"${float(r[3]):,.2f}/t", "CUMPLE" if r[4] else "BAJO META"]
+        for r in datos["kpi04"][:6]
+    ]
+    story.append(make_table(
+        ["Socio Exportación (Top 6 FOB)", "Export FOB", "Toneladas", "Densidad USD/t", "Meta >= 1.200"],
+        socios_ev,
+        col_widths=[2.1 * inch, 1.15 * inch, 1.25 * inch, 1.25 * inch, 1.25 * inch],
+    ))
+
+    story.append(Paragraph("5.2. Limitaciones de Origen y Gobernanza de Datos", s_h2))
     story.append(Paragraph(
         "1) <b>Ausencia de puerto y flete en API pública DIN:</b> La fuente de importaciones (<code>c2211d9e-4c8e-4ef4-84d5-87039c515584</code>) "
         "entrega 9 columnas consolidadas a nivel nacional. En lugar de imputar puertos ficticios, se asigna <code>0: SIN INFORMACION</code> "
         "(<code>aduana_estimada = TRUE</code>) y el estándar internacional CEPAL/ONU de 8% flete + 1% seguro = 9% (<code>montos_estimados = TRUE</code>).<br/>"
-        "2) <b>Cobertura indefinida en puertos exportadores puros:</b> Cuando una aduana registra $0 CIF importado en la muestra, "
+        "2) <b>Efecto del Nodo 0 en KPI 03 (60,8% vs. 22,84%):</b> Cuando solo se cargan exportaciones (DUS), Talcahuano concentra el 60,8% "
+        "de la carga física exportada; al incorporar las importaciones DIN (asignadas a aduana <code>0</code>), el denominador nacional sube a "
+        f"{float(res['total_toneladas']):,.1f} Ton y la participación real de Talcahuano sobre el total nacional pasa a {datos['kpi03'][0][2]}%, "
+        "ocultando el nodo <code>0</code> del gráfico físico para no distorsionar los puertos reales.<br/>"
+        "3) <b>Cobertura indefinida en puertos exportadores puros:</b> Cuando una aduana registra $0 CIF importado en la muestra, "
         "la cobertura se marca como <code>NULL</code> (evitando división por cero o falsos 100%).<br/>"
-        "3) <b>Muestra controlada:</b> Se extraen 2.500 declaraciones por flujo (5.000 totales, 99% confianza estadística) mediante variables de Airflow para respetar límites de tasa del portal estatal.",
+        "4) <b>Muestra controlada:</b> Se extraen 2.500 declaraciones por flujo (5.000 totales, 99% confianza estadística) mediante variables de Airflow para respetar límites de tasa del portal estatal.",
         s_body,
     ))
 
@@ -352,8 +402,9 @@ def generar_informe_pdf(datos: dict, out_path: Path):
         "mediante el rol de solo lectura <code>bi_reader</code> (<code>readonly=True</code>, <code>statement_timeout=5000</code>). Opera con motor dual: "
         "<b>Gemini (<code>gemini-3.5-flash-lite</code> / <code>gemini-3.5-flash</code>)</b> con autocorrección SQL y normalización de tildes (conservando <code>Ñ</code>) "
         "cuando existe <code>GEMINI_API_KEY</code> en <code>.env</code>, y un <b>router determinista local</b> como respaldo sin internet. "
-        "Incorpora <b>memoria conversacional acotada de 3 turnos</b> para preguntas de seguimiento (botón <code>Nueva conversación</code>), "
-        "validación estricta <code>SELECT</code>/<code>WITH</code>, protección anti-fuga de credenciales, explicación del origen exacto (vista/tabla y fórmula KPI), "
+        "Incorpora protección anti-alucinación (si el DW tiene 0 filas no invoca al LLM, y si un filtro devuelve 0 coincidencias sobre DW poblado explica "
+        "con exactitud el resultado 0 sin inventar cifras), <b>memoria conversacional acotada de 3 turnos</b> (botón <code>Nueva conversación</code>), "
+        "validación estricta <code>SELECT</code>/<code>WITH</code>, bloqueo anti-credenciales, explicación del origen exacto (vista/tabla y fórmula), "
         "visualización de SQL + evidencia tabular y botón <b>Descargar CSV</b>.",
         s_body,
     ))
@@ -408,7 +459,7 @@ def generar_presentacion_pptx(datos: dict, out_path: Path):
         ft = slide.shapes.add_textbox(Inches(0.6), Inches(7.0), Inches(12.1), Inches(0.35))
         ftf = ft.text_frame
         fp = ftf.paragraphs[0]
-        fp.text = f"INF-522 Gestión Informática II · Evaluación 3 (BI DAR Metabase) · DataCustoms Analytics SpA          Slide {num}/10"
+        fp.text = f"INF-522 Gestión Informática II · Evaluación 3 (BI DAR Metabase) · DataCustoms Analytics SpA          Slide {num}/11"
         fp.font.size = Pt(10)
         fp.font.color.rgb = MUTED
 
@@ -479,24 +530,24 @@ def generar_presentacion_pptx(datos: dict, out_path: Path):
 
     # SLIDE 3: USUARIOS Y DECISIONES
     s3 = prs.slides.add_slide(blank_layout)
-    add_header(s3, 3, "Perfiles de Usuarios, Necesidades y Decisiones", "Tres perfiles diferenciados según consumo DAR")
+    add_header(s3, 3, "Perfiles de Usuarios, Consumo y Decisiones", "Tres perfiles diferenciados según consumo DAR")
     add_card(s3, 0.6, 1.5, 3.85, 5.0, "1. Ejecutivo (Nivel D)", [
         "Rol: Director Aduanas / Hacienda.",
+        "Consumo: Macro (tarjetas y metas).",
         "Frecuencia: Mensual tras cierre.",
-        "Preguntas: ¿Saldo neto? ¿Cobertura >=100%?",
         "Decisión: Presupuesto portuario y recaudación fiscal.",
     ], GREEN)
-    add_card(s3, 4.75, 1.5, 3.85, 5.0, "2. Power User (Nivel A)", [
+    add_card(s3, 4.75, 1.5, 3.85, 5.0, "2. Power User (Nivel A + Agente)", [
         "Rol: Analista ProChile / SUBREI.",
+        "Consumo: Multidimensional con filtros.",
         "Frecuencia: Semanal / Mensual.",
-        "Preguntas: ¿Dónde hay valor agregado >=1.200 USD/t? ¿Dependencia >35%?",
-        "Decisión: Misiones comerciales y diversificación.",
+        "Decisión: Misiones comerciales hacia valor agregado.",
     ], BLUE)
-    add_card(s3, 8.9, 1.5, 3.85, 5.0, "3. Operativo (Nivel R)", [
+    add_card(s3, 8.9, 1.5, 3.85, 5.0, "3. Operativo / Visualizador (R)", [
         "Rol: Jefe Terminal / CAMPORT.",
+        "Consumo: Tablas granulares + CSV/XLSX.",
         "Frecuencia: Semanal / Operativa.",
-        "Preguntas: ¿Congestión >40%? ¿Costo logístico CIF?",
-        "Decisión: Turnos, fiscalizadores y descarga CSV/XLSX.",
+        "Decisión: Turnos, grúas y auditoría logística.",
     ], RGBColor(251, 191, 36))
 
     # SLIDE 4: LOS 5 KPIs
@@ -512,93 +563,101 @@ def generar_presentacion_pptx(datos: dict, out_path: Path):
 
     # SLIDE 5: ARQUITECTURA E INTEGRACIÓN
     s5 = prs.slides.add_slide(blank_layout)
-    add_header(s5, 5, "Arquitectura Reproducible y Seguridad", "Flujo en vivo desde datos.gob.cl hasta Metabase y Agente BI")
-    add_card(s5, 0.6, 1.5, 5.9, 4.9, "Pipeline Técnico Docker", [
-        "Airflow 2.9 (8080): dag_01 (DIN) + dag_02 (DUS) -> dag_03 (Mart).",
-        "PostgreSQL 15 (5433/5432): esquemas raw, staging, dw, mart y bi.",
-        "Vistas SQL `sql/03_vistas_bi_dar.sql`: blindadas con COALESCE/NULLIF.",
+    add_header(s5, 5, "Arquitectura Reproducible, Seguridad y Capa SQL", "Flujo en vivo desde datos.gob.cl hasta Metabase y Agente BI")
+    add_card(s5, 0.6, 1.5, 5.9, 4.9, "Pipeline Técnico Docker + SQL", [
+        "Airflow 2.9 (8080): dag_01 (DIN) + dag_02 (DUS) -> dag_03 (max_active_runs=1).",
+        "PostgreSQL 15 (5433/5432): esquemas raw, staging, dw, mart y 6 vistas `bi`.",
+        "Aislamiento de flujos: exportaciones_fob_usd e importaciones_cif_usd sin doble conteo.",
         "Metabase (3000) aprovisionado por código (`provisionar_metabase_dar.py`).",
     ])
-    add_card(s5, 6.8, 1.5, 5.9, 4.9, "Ciberseguridad y Estabilidad Demo", [
+    add_card(s5, 6.8, 1.5, 5.9, 4.9, "Ciberseguridad y Mínimo Privilegio", [
         "Cero secretos en Git: credenciales aisladas en `.env` + Fernet Key.",
-        "Acceso BI mediante rol restringido `bi_reader` (solo SELECT).",
-        "Estabilidad con tablas vacías (`preparar_demo_vacia.py`): 0 errores SQL.",
-        "Al ejecutar Airflow en vivo, refresca los 3 niveles DAR al instante.",
+        "Acceso BI y Agente mediante rol restringido `bi_reader` (solo SELECT).",
+        "Estabilidad con tablas vacías (`COALESCE`/`NULLIF`): 0 filas, 0 errores SQL.",
+        "Reproducción portátil en Docker sin dependencias locales obligatorias.",
     ], GREEN)
 
-    # SLIDE 6: NIVEL D - DASHBOARD
+    # SLIDE 6: DEMO EN VIVO PARTE 1
     s6 = prs.slides.add_slide(blank_layout)
-    add_header(s6, 6, "Diseño DAR · Nivel D: Dashboard Ejecutivo", "Visión general inmediata sin análisis técnico complejo")
-    add_card(s6, 0.6, 1.5, 5.9, 4.9, "Métricas Consolidadas en Vivo", [
+    add_header(s6, 6, "DEMO EN VIVO · Parte 1: Vistas Vacías → Datos Reales", "Validación de estabilidad arquitectónica exigida en pauta")
+    add_card(s6, 0.6, 1.5, 5.9, 4.9, "Estado Inicial (Antes de Airflow)", [
+        "Ejecución previa de `preparar_demo_vacia.py --incluir-auditoria`.",
+        "Metabase muestra las 21 tarjetas DAR vacías (`No results`), sin errores rojos.",
+        "Agente BI marca `0 hechos cargados` y evita invocar LLM con BD vacía.",
+    ], BLUE)
+    add_card(s6, 6.8, 1.5, 5.9, 4.9, "Ejecución ETL y Refresco Automático", [
+        "1. Disparar `dag_01_etl_importaciones` y `dag_02_etl_exportaciones` en Airflow.",
+        "2. Ambos encadenan automáticamente a `dag_03_indicadores_mart`.",
+        "3. Refrescar Metabase (↻): los 5 KPIs, tendencias y tablas cobran vida al instante.",
+    ], GREEN)
+
+    # SLIDE 7: NIVEL D - DASHBOARD
+    s7 = prs.slides.add_slide(blank_layout)
+    add_header(s7, 7, "Diseño DAR · Nivel D: Dashboard Ejecutivo", "Visión general inmediata con metas, tendencia y señales de desviación")
+    add_card(s7, 0.6, 1.5, 5.9, 4.9, "Métricas Consolidadas en Vivo", [
         f"Operaciones en DW: {res['total_operaciones']:,} registros verificados.",
         f"Exportaciones FOB: USD {float(res['total_fob_usd'])/1e6:,.2f}M.",
         f"Importaciones CIF: USD {float(res['total_cif_usd'])/1e6:,.2f}M.",
         f"Saldo Neto: USD {float(res['saldo_comercial_usd'])/1e6:,.2f}M | Cobertura: {res['tasa_cobertura_global_pct']}%.",
         f"Carga Física Total: {float(res['total_toneladas']):,.1f} Toneladas.",
     ], GREEN)
-    add_card(s6, 6.8, 1.5, 5.9, 4.9, "Semáforos y Buenas Prácticas", [
-        "Tabla semáforo con estado de cumplimiento de los 5 KPIs.",
-        "Escalas con inicio estricto en 0 y barras horizontales para aduanas/países.",
+    add_card(s7, 6.8, 1.5, 5.9, 4.9, "Buenas Prácticas Visuales Aplicadas", [
+        "Semáforo con señales visuales y Tendencia Mensual 2026 (FOB vs. CIF).",
+        "Escalas con inicio estricto en 0 (`y_axis.min = 0`) y barras horizontales (`row`).",
         "Líneas de meta visibles en gráficos (10%, 40%, 1.200 USD/t, 35%).",
-        "Click Behavior en gráficos y barra superior para saltar a Analysis y Reporting.",
+        "Click Behavior en los 6 gráficos para navegar directo a Analysis (A).",
     ])
 
-    # SLIDE 7: NIVEL A & R - ANALYSIS Y REPORTING
-    s7 = prs.slides.add_slide(blank_layout)
-    add_header(s7, 7, "Diseño DAR · Nivel A (Analysis) y Nivel R (Reporting)", "Exploración de causas y respaldo auditable descargable")
-    add_card(s7, 0.6, 1.5, 5.9, 4.9, "Nivel A · Analysis Exploratorio", [
+    # SLIDE 8: NIVEL A & R + DEMO PARTE 2
+    s8 = prs.slides.add_slide(blank_layout)
+    add_header(s8, 8, "Nivel A (Analysis), Nivel R (Reporting) · DEMO Parte 2", "Recorrido completo D → A → R de un KPI seleccionado por el docente")
+    add_card(s8, 0.6, 1.5, 5.9, 4.9, "Nivel A · Analysis Exploratorio", [
         "6 Filtros dinámicos: Mes, Aduana, País, Flujo, Vía y Atípicos.",
-        "Serie mensual 2026 (Enero a Octubre) para estacionalidad.",
-        "Segmentación por zona geográfica y origen de aduana (código 0 vs real).",
-        "Auditoría visual de banderas: `es_atipico`, `aduana_estimada`, `montos_estimados`.",
+        "Serie mensual 2026, volumen por vía (`row`) y densidad exportadora.",
+        "Segmentación por zona geográfica y origen de aduana (sin doble conteo).",
+        "Auditoría de banderas: `es_atipico`, `aduana_estimada`, `montos_estimados`.",
     ], BLUE)
-    add_card(s7, 6.8, 1.5, 5.9, 4.9, "Nivel R · Reporting y Descarga", [
-        "Tabla viva de Fichas KPI (objetivo, fórmula, fuente, usuario, decisión).",
-        "Detalle granular de operaciones aduaneras filtrable.",
-        "Bitácora de auditoría Airflow (`public.etl_audit`) integrada.",
+    add_card(s8, 6.8, 1.5, 5.9, 4.9, "Nivel R · Reporting y Descarga", [
+        "R1: Fichas oficiales vivas (objetivo, fórmula, fuente, usuario, decisión).",
+        "R2: Detalle granular filtrable de declaraciones aduaneras.",
+        "R3: Bitácora de auditoría Airflow (`public.etl_audit`) integrada.",
         "Exportación nativa en CSV, Excel (.xlsx), JSON y PDF del dashboard.",
     ], GREEN)
 
-    # SLIDE 8: HALLAZGOS REALES Y LIMITACIONES
-    s8 = prs.slides.add_slide(blank_layout)
-    add_header(s8, 8, "Hallazgos Verificados, Limitaciones y Decisiones", "Conclusiones accionables desde PostgreSQL")
-    add_card(s8, 0.6, 1.5, 5.9, 4.9, "Hallazgos de Negocio", [
+    # SLIDE 9: HALLAZGOS REALES Y LIMITACIONES
+    s9 = prs.slides.add_slide(blank_layout)
+    add_header(s9, 9, "Hallazgos Verificados, Limitaciones y Decisiones", "Conclusiones accionables respaldadas desde PostgreSQL")
+    add_card(s9, 0.6, 1.5, 5.9, 4.9, "Hallazgos de Negocio", [
         f"Talcahuano lidera carga física conocida ({datos['kpi03'][0][2]}% nacional) sin congestión (>40%).",
         f"Brecha KPI 04: China {china_va:,.2f} USD/t (commodities) vs EE.UU. {eeuu_va:,.2f} USD/t (valor agregado).",
         f"Diversificación sana (KPI 05): China {china_part}% (muy bajo el límite de 35%).",
         "Acción: ProChile debe impulsar manufacturas y agroindustria hacia Asia.",
     ], GREEN)
-    add_card(s8, 6.8, 1.5, 5.9, 4.9, "Limitaciones Transparentadas", [
-        "API DIN no desglosa puerto ni flete/seguro: marcada como aduana 0 (`aduana_estimada = TRUE`).",
+    add_card(s9, 6.8, 1.5, 5.9, 4.9, "Limitaciones Transparentadas", [
+        "API DIN sin puerto: asigna aduana 0 (`aduana_estimada = TRUE`); explica por qué Talcahuano pasa de 60,8% (solo DUS) a 22,84% (DUS+DIN).",
         "Costo logístico 9,00% basado en estándar CEPAL 8%+1% (`montos_estimados = TRUE`).",
         "Muestra de 2.500 registros por flujo (confianza 99%, parametrizable en Airflow).",
     ])
 
-    # SLIDE 9: DESAFIO OPCIONAL AGENTE CONVERSACIONAL
-    s9 = prs.slides.add_slide(blank_layout)
-    add_header(s9, 9, "Desafío Opcional: Agente Conversacional Conectado al BI", "Consultas en lenguaje natural verificables sobre PostgreSQL")
-    add_card(s9, 0.6, 1.5, 12.1, 5.0, "Arquitectura Segura del Agente (http://localhost:8501)", [
+    # SLIDE 10: DESAFIO OPCIONAL AGENTE CONVERSACIONAL (DEMO PARTE 3)
+    s10 = prs.slides.add_slide(blank_layout)
+    add_header(s10, 10, "DEMO EN VIVO · Parte 3: Agente Conversacional BI (+1 pt)", "Consultas en lenguaje natural verificables sobre PostgreSQL")
+    add_card(s10, 0.6, 1.5, 12.1, 5.0, "Arquitectura Segura del Agente (http://localhost:8501)", [
         "Motor dual: Gemini (`gemini-3.5-flash-lite`) con autocorrección SQL + respaldo local determinista.",
-        "Memoria conversacional de 3 turnos para preguntas de seguimiento (`Nueva conversación`) y descarga CSV.",
+        "Memoria conversacional de 3 turnos (`Nueva conversación`) + respuesta anti-alucinación con 0 filas y descarga CSV.",
         "Conexión en vivo a `aduanas_dw` vía `bi_reader` (`readonly=True`) con bloqueo de escritura y anti-secretos.",
-        "Explica siempre el origen (vista/tabla + fórmula) y muestra la consulta SQL + tabla real verificable.",
+        "Explica siempre el origen (vista/tabla + fórmula) y muestra la consulta SQL + evidencia tabular real.",
     ], BLUE)
 
-    # SLIDE 10: DEMO EN VIVO Y CIERRE
-    s10 = prs.slides.add_slide(blank_layout)
-    add_header(s10, 10, "Demostración en Vivo y Conclusiones", "Arquitectura estable desde vistas vacías hasta decisión ejecutiva")
-    add_card(s10, 0.6, 1.5, 5.9, 4.9, "Secuencia de Demo Obligatoria", [
-        "1. Verificar Metabase vacío (0 filas, 0 errores SQL).",
-        "2. Ejecutar dag_01 y dag_02 en Airflow (encadenan dag_03).",
-        "3. Refrescar Metabase y validar los 5 KPIs en vivo.",
-        "4. Navegar D -> A -> R y descargar respaldo CSV/XLSX.",
-        "5. Realizar pregunta + seguimiento (memoria 3 turnos) en Agente BI.",
+    # SLIDE 11: CONCLUSIONES
+    s11 = prs.slides.add_slide(blank_layout)
+    add_header(s11, 11, "Conclusiones y Valor para la Toma de Decisiones", "Producto BI integral alineado a rúbrica INF-522")
+    add_card(s11, 0.6, 1.5, 12.1, 4.9, "Síntesis de la Solución Entregada", [
+        "Integración completa E2 → E3 en tiempo real (Airflow + PostgreSQL + Metabase DAR + Agente BI), sin Power BI ni planillas manuales.",
+        "Diseño DAR orientado a 3 perfiles reales (Ejecutivo, Power User y Operativo/Visualizador) con buenas prácticas visuales.",
+        "Trazabilidad verificable desde las fichas de KPIs hasta el registro granular descargable y auditoría ETL.",
+        "Transparencia total en limitaciones de datos abiertos (aduana 0, estándar CEPAL 9%, atípicos) para decisiones responsables.",
     ], GREEN)
-    add_card(s10, 6.8, 1.5, 5.9, 4.9, "Conclusiones Clave", [
-        "Integración integral E2 -> E3 sin Power BI ni planillas manuales.",
-        "Diseño DAR alineado a perfiles Ejecutivo, Power User y Operativo.",
-        "Transparencia metodológica total frente a limitaciones de API pública.",
-    ])
 
     prs.save(str(out_path))
 

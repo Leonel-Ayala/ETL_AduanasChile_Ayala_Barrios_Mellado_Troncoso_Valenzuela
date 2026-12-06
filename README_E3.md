@@ -34,11 +34,11 @@ Al iniciar sesión en Metabase y abrir la colección **`E3 - Aduanas Chile (DAR)
 
 1. **`01. Dashboard Ejecutivo (D) - Aduanas Chile` (`/dashboard/5`)**
    - 6 tarjetas ejecutivas compactas (`$ M`): Exportaciones FOB, Importaciones CIF, Saldo Neto, Tasa de Cobertura, Toneladas Movilizadas y Declaraciones en DW.
-   - Semáforo ejecutivo de cumplimiento de los **5 KPIs** con meta/umbral y señales de desviación.
-   - Balanza Nacional comparativa (FOB vs. CIF) y gráficos de los 5 KPIs con inicio de escala en `0`, barras horizontales para etiquetas largas y líneas de meta/alerta visibles.
+   - Semáforo ejecutivo de cumplimiento de los **5 KPIs** con señal visual (`🟢` / `🟡` / `🔴`) y meta/umbral.
+   - **Tendencia Mensual 2026 (Exportaciones FOB vs. Importaciones CIF)** y gráficos de los 5 KPIs con inicio de escala en `0`, barras horizontales (`row`) para etiquetas largas y líneas de meta/alerta visibles.
 2. **`02. Analysis Exploratorio (A) - Aduanas Chile` (`/dashboard/6`)**
    - **6 Filtros interactivos:** Mes, Aduana, País Socio, Tipo de Flujo, Vía de Transporte y Clasificación de Atípicos (`es_atipico`).
-   - Evolución temporal mensual 2026 (Enero–Octubre), segmentación por zona geográfica y origen de aduana, comparación de valor agregado por socio (`~943 USD/t` China vs `~2.108 USD/t` EE.UU.), volumen por vía de transporte (`row` ordenado) y auditoría de banderas booleanas.
+   - Evolución temporal mensual 2026 (Enero–Octubre), segmentación por zona geográfica y origen de aduana (flujos aislados sin doble conteo), densidad exportadora por socio (`943,47 USD/t` China vs `2.108,16 USD/t` EE.UU.), volumen por vía de transporte (`row` ordenado) y auditoría de banderas booleanas.
 3. **`03. Reporting y Exportación (R) - Aduanas Chile` (`/dashboard/7`)**
    - **Fichas oficiales de los 5 KPIs** (`bi.v_dar_kpis_fichas`) con objetivo, fórmula SQL, fuente, periodicidad, meta, usuario responsable y decisión que apoya.
    - **Detalle granular de operaciones** (`bi.v_dar_reporting_detalle`) filtrable y descargable directamente en **CSV, Excel (`.xlsx`) y JSON** desde el botón de descarga de Metabase (además de exportación del dashboard a **PDF**).
@@ -67,12 +67,13 @@ Todas las vistas del esquema `bi` están blindadas con `COALESCE`, `NULLIF` y ve
    ```bash
    docker compose up -d
    ```
-3. Inicializar recursos de Airflow, vistas SQL DAR en PostgreSQL y aprovisionar automáticamente Metabase:
+3. Inicializar recursos de Airflow, vistas SQL DAR en PostgreSQL y aprovisionar automáticamente Metabase (desde Python local o directamente dentro de Docker):
    ```bash
    docker exec aduanas-airflow-webserver python /opt/airflow/scripts/init_airflow_resources.py
-   python scripts/configurar_pg_bi.py
-   python scripts/provisionar_metabase_dar.py
+   docker exec aduanas-airflow-webserver python /opt/airflow/scripts/configurar_pg_bi.py
+   docker exec aduanas-airflow-webserver python /opt/airflow/scripts/provisionar_metabase_dar.py
    ```
+   *(También puedes ejecutar `python scripts/configurar_pg_bi.py` y `python scripts/provisionar_metabase_dar.py` en tu host local si tienes `psycopg2` y `requests` instalados).*
 
 ### 5.2. Protocolo de Demostración Obligatoria en Vivo (Vistas Vacías → Refresco)
 Para cumplir con la exigencia de partir con todas las vistas del BI vacías durante la presentación:

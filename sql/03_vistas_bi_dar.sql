@@ -300,7 +300,10 @@ SELECT
     ROUND(SUM(f.monto_cif_usd), 2) AS monto_cif_usd,
     ROUND(SUM(f.costo_logistico_usd), 2) AS costo_logistico_usd,
     ROUND(SUM(f.monto_fob_usd) / NULLIF(SUM(f.peso_toneladas), 0), 2) AS usd_por_tonelada,
-    ROUND((SUM(f.costo_logistico_usd) / NULLIF(SUM(f.monto_cif_usd), 0)) * 100.0, 2) AS pct_incidencia_logistica
+    ROUND((SUM(f.costo_logistico_usd) / NULLIF(SUM(f.monto_cif_usd), 0)) * 100.0, 2) AS pct_incidencia_logistica,
+    ROUND(SUM(CASE WHEN f.tipo_flujo = 'EXPORTACION' THEN f.monto_fob_usd ELSE 0 END), 2) AS exportaciones_fob_usd,
+    ROUND(SUM(CASE WHEN f.tipo_flujo = 'IMPORTACION' THEN f.monto_cif_usd ELSE 0 END), 2) AS importaciones_cif_usd,
+    ROUND(SUM(CASE WHEN f.tipo_flujo = 'EXPORTACION' THEN f.monto_fob_usd ELSE f.monto_cif_usd END), 2) AS intercambio_comercial_usd
 FROM dw.fact_comercio_exterior f
 JOIN dw.dim_tiempo t ON t.id_tiempo = f.id_tiempo
 JOIN dw.dim_aduana a ON a.id_aduana = f.id_aduana
