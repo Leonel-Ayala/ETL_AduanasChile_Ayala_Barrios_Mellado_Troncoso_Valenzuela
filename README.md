@@ -229,3 +229,24 @@ Para cumplir con el requerimiento de presentación grupal frente al docente:
   - *Cambios de esquema en origen:* La capa `raw` en formato JSONB garantiza resiliencia ante adición o supresión de columnas en la API gubernamental.
   - *Sensibilidad de datos:* No se manejan datos personales sensibles (RUTs o personas naturales). Los campos identificatorios se anonimizan.
 - **Escalabilidad Horizontal:** La arquitectura desacoplada permite incorporar nuevas fuentes del sector público (ej. Comisión para el Mercado Financiero, Banco Central de Chile) agregando nuevos DAGs independientes sin modificar el pipeline existente.
+
+---
+
+## 9. CONTINUIDAD EVALUACIÓN 3: BUSINESS INTELLIGENCE (DAR EN METABASE + AGENTE BI)
+
+Como evolución directa del Data Warehouse (`dw`) y Data Mart (`mart`) de la Evaluación 2, se incorporó la plataforma de **Inteligencia de Negocios bajo la estructura DAR (Dashboard, Analysis, Reporting)** en **Metabase (`http://localhost:3000`)** junto a un **Agente Conversacional BI (`http://localhost:8501`)** conectado en vivo a PostgreSQL mediante el rol de solo lectura `bi_reader`.
+
+### Componentes Principales de E3
+- **Capa Semántica SQL ([`sql/03_vistas_bi_dar.sql`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/sql/03_vistas_bi_dar.sql)):** 6 vistas en esquema `bi` blindadas con `COALESCE`/`NULLIF` para soportar estado vacío (`0` filas, `0` errores SQL) antes de ejecutar el ETL en vivo.
+- **3 Dashboards DAR (21 tarjetas en Metabase):**
+  - **Nivel D (`01. Dashboard Ejecutivo`):** 6 tarjetas macro, semáforo de metas de los 5 KPIs, balanza nacional FOB vs. CIF y gráficos con escalas desde `0` y líneas de meta/alerta.
+  - **Nivel A (`02. Analysis Exploratorio`):** 6 filtros dinámicos (`Mes`, `Aduana`, `País`, `Flujo`, `Vía`, `Atípico`), serie temporal 2026 y auditoría de banderas booleanas.
+  - **Nivel R (`03. Reporting y Exportación`):** Fichas técnicas oficiales de KPIs, detalle granular exportable a **CSV/XLSX/JSON/PDF** y bitácora viva `public.etl_audit`.
+- **Agente Conversacional BI ([`scripts/agente_conversacional_bi.py`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/scripts/agente_conversacional_bi.py)):** Motor dual (`gemini-3.5-flash-lite` / `gemini-3.5-flash` con autocorrección SQL y respaldo determinista local), **memoria de sesión de 3 turnos**, descarga CSV directa, guardrail anti-secretos y validación estricta `SELECT`/`WITH` sobre `bi_reader` (`readonly=True`).
+
+### Guías y Entregables E3
+- Guía rápida de despliegue y demo vacía→viva: [`README_E3.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/README_E3.md)
+- Manual técnico completo (visualización, conexiones, arquitectura y agente): [`E3_MANUAL_TECNICO_Y_AGENTE.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_MANUAL_TECNICO_Y_AGENTE.md)
+- Guion de defensa y banco de preguntas (8–10 min): [`E3_GUION_DEFENSA_DAR.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_GUION_DEFENSA_DAR.md)
+- Informe ejecutivo PDF: [`E3_Informe_BI_DAR_AduanasChile.pdf`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_Informe_BI_DAR_AduanasChile.pdf)
+- Presentación de defensa PPTX: [`E3_Presentacion_Defensa_DAR.pptx`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_Presentacion_Defensa_DAR.pptx)

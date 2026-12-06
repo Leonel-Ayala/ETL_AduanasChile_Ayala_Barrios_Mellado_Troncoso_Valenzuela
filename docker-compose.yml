@@ -98,5 +98,53 @@ services:
       airflow-init:
         condition: service_completed_successfully
 
+  metabase:
+    image: metabase/metabase:latest
+    container_name: aduanas-metabase-bi
+    ports:
+      - "${METABASE_PORT:-3000}:3000"
+    environment:
+      MB_DB_FILE: /metabase-data/metabase.db
+      JAVA_TIMEZONE: America/Santiago
+      MB_SITE_NAME: "Aduanas Chile BI (DAR)"
+    volumes:
+      - metabase_data:/metabase-data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  bi-agent:
+    image: custom-airflow-aduanas:2.9.1
+    container_name: aduanas-bi-agent
+    entrypoint: ["python", "/opt/airflow/scripts/agente_conversacional_bi.py"]
+    ports:
+      - "${BI_AGENT_PORT:-8501}:8501"
+    environment:
+      PYTHONPATH: /opt/airflow
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      BI_READER_USER: ${BI_READER_USER:-bi_reader}
+      BI_READER_PASSWORD: ${BI_READER_PASSWORD:-}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      BI_AGENT_PORT: 8501
+    volumes:
+      - ./scripts:/opt/airflow/scripts:ro
+      - ./src:/opt/airflow/src:ro
+      - ./sql:/opt/airflow/sql:ro
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres_data:
+  metabase_data:
