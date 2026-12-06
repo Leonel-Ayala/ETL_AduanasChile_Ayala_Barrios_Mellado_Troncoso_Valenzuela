@@ -96,3 +96,11 @@ Ejecutado por el contenedor `aduanas-bi-agent` (`scripts/agente_conversacional_b
 - **Memoria Conversacional Acotada (3 turnos):** Recuerda hasta los últimos **3 turnos** de la sesión del usuario para responder preguntas de seguimiento (*"de esos meses, ¿cuál tuvo el mayor superávit?"* → *"en ese mes y en esa aduana, ¿cuáles fueron los 3 principales países?"*), con botón **`Nueva conversación`** e indicador **`Memoria: X/3 turnos`**.
 - **Seguridad y Trazabilidad:** Solo permite consultas `SELECT` / `WITH` validadas contra `aduanas_dw` usando el rol de solo lectura `bi_reader` (`readonly=True`, `statement_timeout=5000`, bloqueando consultas sobre credenciales o comandos de escritura).
 - **Evidencia Verificable + Exportación:** Muestra simultáneamente la **respuesta calculada sobre datos reales**, la **explicación del origen (vista/tabla y fórmula)**, la **consulta SQL ejecutada**, la **tabla verificable de PostgreSQL** y botón **`Descargar CSV`**.
+
+---
+
+## 7. Documentación de Estudio y Defensa para el Equipo
+
+- **Guía de estudio tarjeta por tarjeta (todos los gráficos, tablas, KPIs y Top 10 preguntas trampa):** [`E3_GUIA_ESTUDIO_COMPLETA_EQUIPO.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_GUIA_ESTUDIO_COMPLETA_EQUIPO.md)
+- **Manual técnico maestro y del Agente BI:** [`E3_MANUAL_TECNICO_Y_AGENTE.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_MANUAL_TECNICO_Y_AGENTE.md)
+- **Guion cronológico de defensa (11 láminas · 8–10 min):** [`E3_GUION_DEFENSA_DAR.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_GUION_DEFENSA_DAR.md)

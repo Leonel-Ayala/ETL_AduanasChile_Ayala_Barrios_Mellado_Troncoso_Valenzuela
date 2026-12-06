@@ -245,6 +245,7 @@ Como evolución directa del Data Warehouse (`dw`) y Data Mart (`mart`) de la Eva
 - **Agente Conversacional BI ([`scripts/agente_conversacional_bi.py`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/scripts/agente_conversacional_bi.py)):** Motor dual (`gemini-3.5-flash-lite` / `gemini-3.5-flash` con autocorrección SQL y respaldo determinista local), protección anti-alucinación con 0 filas, **memoria de sesión de 3 turnos**, descarga CSV directa, guardrail anti-secretos y validación estricta `SELECT`/`WITH` sobre `bi_reader` (`readonly=True`).
 
 ### Guías y Entregables E3
+- **Guía completa de estudio del equipo (tarjeta por tarjeta, KPIs y preguntas trampa):** [`E3_GUIA_ESTUDIO_COMPLETA_EQUIPO.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_GUIA_ESTUDIO_COMPLETA_EQUIPO.md)
 - Guía rápida de despliegue y demo vacía→viva: [`README_E3.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/README_E3.md)
 - Manual técnico completo (visualización, conexiones, arquitectura y agente): [`E3_MANUAL_TECNICO_Y_AGENTE.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_MANUAL_TECNICO_Y_AGENTE.md)
 - Guion de defensa y banco de preguntas (11 láminas · 8–10 min): [`E3_GUION_DEFENSA_DAR.md`](file:///c:/Users/leone/Desktop/U%202026/Segundo%20Semestre/Gestion%20Informatica%20II/Proyecto_Api_Aduanas/E3_GUION_DEFENSA_DAR.md)

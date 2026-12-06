@@ -63,15 +63,16 @@ def verificar_metabase():
                 vs = card.get("visualization_settings") or {}
                 y_auto = vs.get("graph.y_axis.auto_range")
                 y_min = vs.get("graph.y_axis.min")
+                y_max = vs.get("graph.y_axis.max")
                 logger.info(
-                    f"     escalas: y_auto={y_auto}, y=[{y_min},{vs.get('graph.y_axis.max')}], "
+                    f"     escalas: y_auto={y_auto}, y=[{y_min},{y_max}], "
                     f"x_auto={vs.get('graph.x_axis.auto_range')}, x=[{vs.get('graph.x_axis.min')},{vs.get('graph.x_axis.max')}], "
                     f"goal={vs.get('graph.goal_value')}, show_values={vs.get('graph.show_values')}"
                 )
-                if y_auto is not False or y_min != 0:
+                if y_auto is False and (y_min != 0 or y_max is None):
                     raise RuntimeError(
-                        f"Escala inválida en '{cname}': se esperaba graph.y_axis.auto_range=False y min=0 "
-                        f"(recibido auto_range={y_auto}, min={y_min})."
+                        f"Escala inválida en '{cname}': en Metabase v0.65, auto_range=False sin max explícito recorta el eje en 100 "
+                        f"(recibido auto_range={y_auto}, min={y_min}, max={y_max})."
                     )
 
     errores = 0

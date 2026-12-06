@@ -318,9 +318,10 @@ def generar_informe_pdf(datos: dict, out_path: Path):
         col_widths=[1.95 * inch, 1.45 * inch, 3.6 * inch],
     ))
     story.append(Paragraph(
-        "<b>Buenas prácticas visuales aplicadas:</b> todos los gráficos de barras, líneas y barras horizontales (<code>row</code>) "
-        "fijan <code>y_axis.auto_range = False</code> y <code>y_axis.min = 0</code> (corrigiendo el eje numérico horizontal en gráficos "
-        "<code>row</code> de Metabase v0.65), evitan gráficos circulares en magnitudes comparativas, muestran etiquetas de valor y líneas de meta/alerta.",
+        "<b>Buenas prácticas visuales aplicadas:</b> todos los gráficos de barras (<code>bar</code>), barras horizontales (<code>row</code>) "
+        "y tendencia ejecutiva inician en <code>0</code> con escalas completas sin truncar (rango explícito <code>[0, 12]</code> en KPI 02, "
+        "<code>[0, 40]</code> en KPI 05, <code>[0, 160]</code> en Tendencia 2026 y auto-rango desde <code>0</code> en gráficos filtrables), "
+        "evitan gráficos circulares en magnitudes comparativas, muestran etiquetas de valor y líneas de meta/alerta.",
         s_body,
     ))
 

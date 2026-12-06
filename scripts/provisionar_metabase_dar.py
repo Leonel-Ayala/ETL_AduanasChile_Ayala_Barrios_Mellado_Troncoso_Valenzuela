@@ -461,8 +461,7 @@ def main():
             "graph.metrics": ["Export FOB (M USD)"],
             "graph.x_axis.title_text": "Aduana Física",
             "graph.y_axis.title_text": "Millones USD (FOB)",
-            "graph.y_axis.auto_range": False,
-            "graph.y_axis.min": 0,
+            "graph.y_axis.auto_range": True,
             "graph.show_values": True,
         },
     )
@@ -512,8 +511,7 @@ def main():
             "graph.metrics": ["Concentración (%)"],
             "graph.x_axis.title_text": "Aduana Física",
             "graph.y_axis.title_text": "% Carga Física Nacional",
-            "graph.y_axis.auto_range": False,
-            "graph.y_axis.min": 0,
+            "graph.y_axis.auto_range": True,
             "graph.show_values": True,
             "graph.show_goal": True,
             "graph.goal_value": 40.0,
@@ -542,8 +540,7 @@ def main():
             "graph.metrics": ["USD por Tonelada"],
             "graph.x_axis.title_text": "País Destino",
             "graph.y_axis.title_text": "USD por Tonelada (Meta >= 1.200)",
-            "graph.y_axis.auto_range": False,
-            "graph.y_axis.min": 0,
+            "graph.y_axis.auto_range": True,
             "graph.show_values": True,
             "graph.show_goal": True,
             "graph.goal_value": 1200.0,
@@ -600,6 +597,7 @@ def main():
             "graph.y_axis.title_text": "Millones USD",
             "graph.y_axis.auto_range": False,
             "graph.y_axis.min": 0,
+            "graph.y_axis.max": 160,
             "graph.show_values": False,
         },
     )
@@ -713,8 +711,7 @@ def main():
             "graph.metrics": ["Export FOB (M USD)", "Import CIF (M USD)"],
             "graph.y_axis.title_text": "Millones USD",
             "graph.x_axis.title_text": "Período Mensual (2026)",
-            "graph.y_axis.auto_range": False,
-            "graph.y_axis.min": 0,
+            "graph.y_axis.auto_range": True,
             "graph.show_values": False,
         },
         template_tags=t_tags,
@@ -761,7 +758,7 @@ def main():
             GROUP BY nombre_pais, continente_region
             HAVING SUM(exportaciones_fob_usd) > 0
             ORDER BY fob_raw DESC
-            LIMIT 12
+            LIMIT 10
         ) sub
         ORDER BY usd_ton DESC;
         """,
@@ -771,8 +768,7 @@ def main():
             "graph.metrics": ["USD/Ton"],
             "graph.x_axis.title_text": "País Socio",
             "graph.y_axis.title_text": "USD / Tonelada",
-            "graph.y_axis.auto_range": False,
-            "graph.y_axis.min": 0,
+            "graph.y_axis.auto_range": True,
             "graph.show_values": True,
             "graph.show_goal": True,
             "graph.goal_value": 1200.0,
@@ -821,8 +817,7 @@ def main():
             "graph.metrics": ["Toneladas"],
             "graph.x_axis.title_text": "Vía de Transporte",
             "graph.y_axis.title_text": "Toneladas Físicas",
-            "graph.y_axis.auto_range": False,
-            "graph.y_axis.min": 0,
+            "graph.y_axis.auto_range": True,
             "graph.show_values": True,
         },
         template_tags=t_tags,
