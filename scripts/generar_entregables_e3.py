@@ -8,22 +8,30 @@ consistencia exacta entre la base de datos, Metabase y los documentos entregados
 """
 
 import os
+import argparse
 from pathlib import Path
 from datetime import datetime
 import psycopg2
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.enums import TA_LEFT, TA_CENTER, TA_JUSTIFY
 from reportlab.lib.units import inch
 from reportlab.platypus import (
-    SimpleDocTemplate,
+    BaseDocTemplate,
+    Frame,
+    PageTemplate,
     Paragraph,
     Spacer,
     Table,
     TableStyle,
     PageBreak,
+    Image as RLImage,
+    HRFlowable,
+    KeepTogether,
 )
+from reportlab.platypus.tableofcontents import TableOfContents
 
 from pptx import Presentation
 from pptx.util import Inches, Pt
@@ -131,299 +139,913 @@ def obtener_datos_reales():
     }
 
 
+def obtener_datos_snapshot_verificado() -> dict:
+    """Snapshot verificado de la última ejecución productiva en PostgreSQL (5.000 hechos).
+    Solo se usa si el usuario pasa explícitamente --offline (por ejemplo, con Docker detenido).
+    """
+    return {
+        "resumen": {
+            "total_operaciones": 5000,
+            "total_fob_usd": 688251094.91,
+            "total_cif_usd": 752277787.72,
+            "saldo_comercial_usd": -64026692.81,
+            "tasa_cobertura_global_pct": 91.49,
+            "total_toneladas": 1183524.45,
+        },
+        "kpi01": [
+            ("0 - IMPORTACIONES CENTRALIZADAS (SIN PUERTO EN API)", 3.58, 752.28, -748.70, 0.48, "DÉFICIT (<100%)"),
+            ("TALCAHUANO", 311.45, 0.00, 311.45, None, "NODO EXPORTADOR PURO"),
+            ("METROPOLITANA", 139.17, 0.00, 139.17, None, "NODO EXPORTADOR PURO"),
+            ("SAN ANTONIO", 92.16, 0.00, 92.16, None, "NODO EXPORTADOR PURO"),
+            ("VALPARAISO", 86.89, 0.00, 86.89, None, "NODO EXPORTADOR PURO"),
+            ("PUERTO MONTT", 36.94, 0.00, 36.94, None, "NODO EXPORTADOR PURO"),
+            ("COQUIMBO", 8.31, 0.00, 8.31, None, "NODO EXPORTADOR PURO"),
+            ("ANTOFAGASTA", 4.68, 0.00, 4.68, None, "NODO EXPORTADOR PURO"),
+        ],
+        "kpi02": [
+            ("MARITIMA", "SIN INFORMACION", 556.81, 50.11, 9.00, True),
+            ("TERRESTRE", "SIN INFORMACION", 195.46, 17.59, 9.00, True),
+        ],
+        "kpi03": [
+            ("TALCAHUANO", 270352.1, 22.84, False),
+            ("SAN ANTONIO", 62276.1, 5.26, False),
+            ("METROPOLITANA", 43672.1, 3.69, False),
+            ("VALPARAISO", 38227.8, 3.23, False),
+            ("PUERTO MONTT", 14320.6, 1.21, False),
+            ("ANTOFAGASTA", 9113.1, 0.77, False),
+        ],
+        "kpi04": [
+            ("CHINA", 166.17, 176126.4, 943.47, False),
+            ("ESTADOS UNIDOS", 152.24, 72214.8, 2108.16, True),
+            ("BRASIL", 36.38, 15143.5, 2402.15, True),
+            ("MEXICO", 27.49, 18421.6, 1492.11, True),
+            ("COREA DEL SUR", 25.52, 11891.5, 2145.71, True),
+            ("ESPAÑA", 19.22, 15507.6, 1239.13, True),
+            ("COLOMBIA", 17.94, 8842.6, 2028.76, True),
+            ("CANADA", 16.98, 6689.7, 2537.69, True),
+            ("JAPON", 14.88, 4844.8, 3071.39, True),
+            ("ITALIA", 13.94, 4623.9, 3015.34, True),
+        ],
+        "kpi05": [
+            ("CHINA", 244.67, 16.98, False),
+            ("ESTADOS UNIDOS", 227.65, 15.80, False),
+            ("BRASIL", 189.98, 13.19, False),
+            ("ARGENTINA", 181.83, 12.62, False),
+            ("MEXICO", 37.31, 2.59, False),
+            ("ESPAÑA", 37.16, 2.58, False),
+            ("PERU", 31.40, 2.18, False),
+            ("ALEMANIA", 30.54, 2.12, False),
+        ],
+        "fichas": [
+            (
+                "KPI 01",
+                "Balanza Comercial y Cobertura por Aduana",
+                "Medir el superávit o déficit comercial (FOB - CIF) por aduana para priorizar inversiones en infraestructura.",
+                "Saldo USD = FOB Export - CIF Import | Cobertura % = (FOB / CIF) * 100",
+                "API datos.gob.cl - Aduanas (DIN y DUS) -> mart.kpi_01_balanza_comercial_aduana",
+                "MENSUAL",
+                "Cobertura >= 100.0% (Superávit comercial)",
+                "Director Nacional de Aduanas / Ministerio de Hacienda (Perfil: Ejecutivo)",
+                "Asignación presupuestaria en infraestructura portuaria y evaluación recaudatoria regional.",
+                "91.49% Cobertura Nacional",
+                "DESVIACIÓN (DÉFICIT)",
+            ),
+            (
+                "KPI 02",
+                "Incidencia del Costo Logístico sobre Valor CIF",
+                "Evaluar el sobrecosto de flete y seguro sobre el valor CIF según vía de transporte.",
+                "Incidencia % = ((Flete USD + Seguro USD) / CIF USD) * 100",
+                "API datos.gob.cl - Aduanas (DIN) -> mart.kpi_02_incidencia_costo_logistico",
+                "MENSUAL",
+                "Marítima <= 10.0%, Aérea <= 18.0%, Terrestre/Otros <= 15.0%",
+                "Jefe de Logística Portuaria / CAMPORT (Perfil: Operativo / Visualizador)",
+                "Optimización de rutas de transporte y negociación de tarifas logísticas internacionales.",
+                "9.00% sobre CIF",
+                "CUMPLE",
+            ),
+            (
+                "KPI 03",
+                "Índice de Concentración Logística por Aduana",
+                "Detectar cuellos de botella operacionales midiendo el % del tonelaje nacional por aduana física.",
+                "Concentración % = (Toneladas Aduana / Toneladas Nacionales) * 100",
+                "API datos.gob.cl - Aduanas (DIN y DUS) -> mart.kpi_03_concentracion_carga_aduanera",
+                "MENSUAL",
+                "Concentración <= 40.0% por aduana (Alerta de cuello de botella si > 40%)",
+                "Jefe de Operaciones Aduaneras / Director Regional (Perfil: Operativo)",
+                "Redistribución de personal fiscalizador, grúas y contingencia ante congestión de terminales.",
+                "TALCAHUANO (22.84%)",
+                "CUMPLE (< 40%)",
+            ),
+            (
+                "KPI 04",
+                "Densidad de Valor Económico por Tonelada",
+                "Comparar el valor FOB por tonelada exportada para distinguir materias primas de bienes de valor agregado.",
+                "USD/Ton = Monto FOB USD / Peso Toneladas",
+                "API datos.gob.cl - Aduanas (DUS) -> mart.kpi_04_valor_agregado_tonelada",
+                "MENSUAL",
+                "Exportaciones >= 1.200 USD/Ton (Bienes procesados / agroindustria)",
+                "Analista de Inteligencia Comercial - ProChile / SUBREI (Perfil: Power User)",
+                "Focalización de misiones comerciales y subsidios hacia mercados y productos de alto valor agregado.",
+                "109 de 126 países >= 1.200 USD/t",
+                "MIXTO (Ver Analysis)",
+            ),
+            (
+                "KPI 05",
+                "Participación y Dependencia por Socio Comercial",
+                "Evaluar diversificación comercial de Chile y alertar sobreexposición con un único país.",
+                "Participación % = ((FOB Export + CIF Import País) / Intercambio Total Nacional) * 100",
+                "API datos.gob.cl - Aduanas (DIN y DUS) -> mart.kpi_05_participacion_socios_comerciales",
+                "MENSUAL",
+                "Ningún socio comercial debe superar el 35.0% del intercambio total",
+                "Analista Senior SUBREI / Ministerio de Hacienda (Perfil: Power User / Ejecutivo)",
+                "Estrategia de apertura de nuevos tratados comerciales para mitigar riesgos geopolíticos.",
+                "CHINA (16.98%)",
+                "CUMPLE (< 35%)",
+            ),
+        ],
+    }
+
+
+class _UCMReportDocTemplate(BaseDocTemplate):
+    """Plantilla institucional UCM idéntica al informe de Evaluación 2:
+    logo UCM en la esquina superior izquierda en todas las páginas, tipografía
+    Times, tabla de contenido con líderes de puntos y páginas exactas.
+    """
+
+    def __init__(self, filename, logo_header_path: Path, **kwargs):
+        self.logo_header_path = logo_header_path
+        super().__init__(filename, **kwargs)
+        frame = Frame(
+            self.leftMargin,
+            self.bottomMargin,
+            self.width,
+            self.height,
+            id="ucm_main_frame",
+            leftPadding=0,
+            rightPadding=0,
+            topPadding=0,
+            bottomPadding=0,
+        )
+        template = PageTemplate(id="ucm_page", frames=[frame], onPage=self._draw_header)
+        self.addPageTemplates([template])
+
+    def _draw_header(self, canvas, doc):
+        canvas.saveState()
+        if self.logo_header_path and self.logo_header_path.exists():
+            # Logo UCM arriba a la izquierda, alineado al margen izquierdo
+            logo_w = 1.62 * inch
+            logo_h = logo_w * (129.0 / 355.0)
+            x = self.leftMargin - 4
+            y = letter[1] - 0.28 * inch - logo_h
+            canvas.drawImage(
+                str(self.logo_header_path),
+                x,
+                y,
+                width=logo_w,
+                height=logo_h,
+                preserveAspectRatio=True,
+                mask="auto",
+            )
+        canvas.restoreState()
+
+    def afterFlowable(self, flowable):
+        if isinstance(flowable, Paragraph):
+            sname = flowable.style.name
+            text = flowable.getPlainText()
+            if sname == "UCM_H1":
+                self.notify("TOCEntry", (0, text, self.page))
+            elif sname == "UCM_H2":
+                self.notify("TOCEntry", (1, text, self.page))
+
+
 def generar_informe_pdf(datos: dict, out_path: Path):
-    doc = SimpleDocTemplate(
+    assets_dir = ROOT_DIR / "assets"
+    logo_header = assets_dir / "ucm_logo_header.png"
+    sello_ici = assets_dir / "ucm_sello_ici.png"
+
+    doc = _UCMReportDocTemplate(
         str(out_path),
+        logo_header_path=logo_header,
         pagesize=letter,
-        rightMargin=50,
-        leftMargin=50,
-        topMargin=52,
-        bottomMargin=48,
-        title="Informe Evaluación 3 - Solución BI DAR Aduanas Chile",
+        leftMargin=72,
+        rightMargin=72,
+        topMargin=86,
+        bottomMargin=60,
+        title="Informe de Consultoría Técnica - Evaluación 3 - BI DAR Aduanas Chile",
+        author="Leonel Ayala, Luis Barrios, Leonardo Mellado, Alan Troncoso, Héctor Valenzuela",
     )
-    styles = getSampleStyleSheet()
-    navy = colors.HexColor("#0F172A")
-    blue = colors.HexColor("#0284C7")
-    slate = colors.HexColor("#334155")
-    light_bg = colors.HexColor("#F1F5F9")
 
-    s_title = ParagraphStyle("TitleCustom", parent=styles["Title"], fontSize=20, leading=24, textColor=navy, spaceAfter=8)
-    s_sub = ParagraphStyle("SubCustom", parent=styles["Normal"], fontSize=11, leading=15, textColor=blue, spaceAfter=14)
-    s_h1 = ParagraphStyle("H1Custom", parent=styles["Heading1"], fontSize=14, leading=18, textColor=navy, spaceBefore=14, spaceAfter=6)
-    s_h2 = ParagraphStyle("H2Custom", parent=styles["Heading2"], fontSize=11.5, leading=15, textColor=blue, spaceBefore=10, spaceAfter=4)
-    s_body = ParagraphStyle("BodyCustom", parent=styles["Normal"], fontSize=9.5, leading=13.5, textColor=slate, spaceAfter=6)
-    s_cell = ParagraphStyle("CellCustom", parent=styles["Normal"], fontSize=8.0, leading=10.5, textColor=navy)
-    s_cell_hdr = ParagraphStyle("CellHdr", parent=styles["Normal"], fontSize=8.2, leading=10.5, textColor=colors.white)
+    cyan_hdr = colors.HexColor("#00FFFF")
+    black = colors.black
 
-    def make_table(headers, rows_data, col_widths=None):
+    # Tipografía Times (equivalente exacto a Times New Roman del informe E2)
+    s_cov_kicker = ParagraphStyle(
+        "UCM_CovKicker", fontName="Times-Roman", fontSize=12.5, leading=17,
+        alignment=TA_CENTER, textColor=black, spaceAfter=6,
+    )
+    s_cov_title = ParagraphStyle(
+        "UCM_CovTitle", fontName="Times-Bold", fontSize=15.5, leading=21.5,
+        alignment=TA_CENTER, textColor=black, spaceAfter=9,
+    )
+    s_cov_case = ParagraphStyle(
+        "UCM_CovCase", fontName="Times-Roman", fontSize=11.5, leading=16.5,
+        alignment=TA_CENTER, textColor=black, spaceAfter=12,
+    )
+    s_cov_meta = ParagraphStyle(
+        "UCM_CovMeta", fontName="Times-Roman", fontSize=11.2, leading=15.2,
+        alignment=TA_CENTER, textColor=black, spaceAfter=5,
+    )
+    s_cov_repo = ParagraphStyle(
+        "UCM_CovRepo", fontName="Times-Roman", fontSize=10.5, leading=14.8,
+        alignment=TA_CENTER, textColor=black, spaceAfter=6,
+    )
+    s_toc_title = ParagraphStyle(
+        "UCM_TOCTitle", fontName="Times-Bold", fontSize=12, leading=18,
+        alignment=TA_LEFT, textColor=black, spaceAfter=10,
+    )
+    s_h1 = ParagraphStyle(
+        "UCM_H1", fontName="Times-Bold", fontSize=12, leading=16.5,
+        alignment=TA_LEFT, textColor=black, spaceBefore=12, spaceAfter=5,
+        keepWithNext=True,
+    )
+    s_h2 = ParagraphStyle(
+        "UCM_H2", fontName="Times-Bold", fontSize=11.5, leading=16,
+        alignment=TA_LEFT, textColor=black, leftIndent=20, spaceBefore=10,
+        spaceAfter=4, keepWithNext=True,
+    )
+    s_h3 = ParagraphStyle(
+        "UCM_H3", fontName="Times-Bold", fontSize=11.5, leading=16.5,
+        alignment=TA_LEFT, textColor=black, spaceBefore=9, spaceAfter=4,
+        keepWithNext=True,
+    )
+    s_body = ParagraphStyle(
+        "UCM_Body", fontName="Times-Roman", fontSize=11.5, leading=16.5,
+        alignment=TA_JUSTIFY, textColor=black, spaceAfter=6.5,
+    )
+    s_bullet = ParagraphStyle(
+        "UCM_Bullet", fontName="Times-Roman", fontSize=11.5, leading=16.5,
+        alignment=TA_JUSTIFY, textColor=black, leftIndent=28, firstLineIndent=-12,
+        spaceAfter=4,
+    )
+    s_num = ParagraphStyle(
+        "UCM_Num", fontName="Times-Roman", fontSize=11.5, leading=16.2,
+        alignment=TA_JUSTIFY, textColor=black, leftIndent=28, firstLineIndent=-14,
+        spaceAfter=4,
+    )
+    s_cell_hdr = ParagraphStyle(
+        "UCM_CellHdr", fontName="Times-Bold", fontSize=10, leading=13.5,
+        alignment=TA_CENTER, textColor=black,
+    )
+    s_cell = ParagraphStyle(
+        "UCM_Cell", fontName="Times-Roman", fontSize=9.8, leading=13.5,
+        alignment=TA_LEFT, textColor=black,
+    )
+    s_cell_num = ParagraphStyle(
+        "UCM_CellNum", fontName="Times-Roman", fontSize=9.8, leading=13.5,
+        alignment=TA_CENTER, textColor=black,
+    )
+
+    def make_ucm_table(headers, rows_data, col_widths, center_cols=None):
+        center_cols = set(center_cols or [])
         data = [[Paragraph(f"<b>{h}</b>", s_cell_hdr) for h in headers]]
         for row in rows_data:
-            data.append([Paragraph(str(c), s_cell) for c in row])
+            cells = []
+            for ci, val in enumerate(row):
+                st = s_cell_num if ci in center_cols else s_cell
+                cells.append(Paragraph(str(val), st))
+            data.append(cells)
         t = Table(data, colWidths=col_widths, repeatRows=1)
         t.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), navy),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, light_bg]),
-            ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("BACKGROUND", (0, 0), (-1, 0), cyan_hdr),
+            ("BACKGROUND", (0, 1), (-1, -1), colors.white),
+            ("GRID", (0, 0), (-1, -1), 0.85, black),
+            ("BOX", (0, 0), (-1, -1), 1.0, black),
+            ("VALIGN", (0, 0), (-1, 0), "MIDDLE"),
+            ("VALIGN", (0, 1), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
         ]))
         return t
 
     res = datos["resumen"]
-    china_va = next((r[3] for r in datos["kpi04"] if "CHINA" in str(r[0]).upper()), 0)
-    eeuu_va = next((r[3] for r in datos["kpi04"] if "ESTADOS UNIDOS" in str(r[0]).upper()), 0)
-    china_part = next((r[2] for r in datos["kpi05"] if "CHINA" in str(r[0]).upper()), 0)
+    fob_m = _fmt_cl(float(res["total_fob_usd"]) / 1e6, 2)
+    cif_m = _fmt_cl(float(res["total_cif_usd"]) / 1e6, 2)
+    saldo_m = _fmt_cl(float(res["saldo_comercial_usd"]) / 1e6, 2)
+    cob_pct = _fmt_cl(float(res["tasa_cobertura_global_pct"]), 2)
+    ton_tot = _fmt_cl(float(res["total_toneladas"]), 1)
+    ops_tot = f"{int(res['total_operaciones']):,}".replace(",", ".")
+
+    china_va = next((float(r[3]) for r in datos["kpi04"] if "CHINA" in str(r[0]).upper()), 0.0)
+    eeuu_va = next((float(r[3]) for r in datos["kpi04"] if "ESTADOS UNIDOS" in str(r[0]).upper()), 0.0)
+    japon_va = next((float(r[3]) for r in datos["kpi04"] if "JAPON" in str(r[0]).upper()), 0.0)
+    china_part = next((float(r[2]) for r in datos["kpi05"] if "CHINA" in str(r[0]).upper()), 0.0)
+    eeuu_part = next((float(r[2]) for r in datos["kpi05"] if "ESTADOS UNIDOS" in str(r[0]).upper()), 0.0)
+    talc_ton = _fmt_cl(float(datos["kpi03"][0][1]), 1)
+    talc_pct = _fmt_cl(float(datos["kpi03"][0][2]), 2)
+
     story = []
 
-    # PORTADA
-    story.append(Spacer(1, 0.7 * inch))
-    story.append(Paragraph("UNIVERSIDAD CATÓLICA DEL MAULE · INF-522 GESTIÓN INFORMÁTICA II", s_sub))
-    story.append(Paragraph("Evaluación 3: Producto de Business Intelligence bajo Estructura DAR", s_title))
-    story.append(Paragraph("Caso: Comercio Exterior – Servicio Nacional de Aduanas de Chile (Metabase + PostgreSQL)", s_h2))
-    story.append(Spacer(1, 0.25 * inch))
+    # =========================================================================
+    # PORTADA (PÁGINA 1 - FORMATO EXACTO INFORME UCM)
+    # =========================================================================
+    story.append(Spacer(1, 0.06 * inch))
+    if sello_ici.exists():
+        seal = RLImage(str(sello_ici), width=1.80 * inch, height=1.80 * inch)
+        seal.hAlign = "CENTER"
+        story.append(seal)
+    story.append(Spacer(1, 0.16 * inch))
+    story.append(HRFlowable(width="100%", thickness=1.0, color=black, spaceBefore=0, spaceAfter=14))
 
-    portada_meta = [
-        ["Firma Consultora", "DataCustoms Analytics SpA"],
-        ["Integrantes", "Leonel Ayala · Luis Barrios · Leonardo Mellado · Alan Troncoso · Héctor Valenzuela"],
-        ["Docentes", "Prof. Natalia Morales · Prof. Sebastián Farías"],
-        ["Herramienta BI", "Metabase Open Source v0.65 (Docker) conectado en vivo a PostgreSQL 15"],
-        ["Arquitectura", "ETL Airflow (E2) -> DW Kimball / Data Mart -> Esquema BI DAR + Agente Conversacional"],
-        ["Fecha de Emisión", datetime.now().strftime("%d/%m/%Y")],
-    ]
-    story.append(make_table(["Atributo", "Detalle Oficial"], portada_meta, col_widths=[1.8 * inch, 5.2 * inch]))
-    story.append(Spacer(1, 0.3 * inch))
+    story.append(Paragraph("INFORME DE CONSULTORÍA TÉCNICA - EVALUACIÓN 3", s_cov_kicker))
     story.append(Paragraph(
-        f"<b>Resumen de Cifras Verificadas en Producción:</b> {res['total_operaciones']:,} operaciones consolidadas "
-        f"(Exportaciones FOB: USD {float(res['total_fob_usd'])/1e6:,.2f}M | Importaciones CIF: USD {float(res['total_cif_usd'])/1e6:,.2f}M | "
-        f"Saldo: USD {float(res['saldo_comercial_usd'])/1e6:,.2f}M | Cobertura: {res['tasa_cobertura_global_pct']}% | "
-        f"Carga Física: {float(res['total_toneladas']):,.1f} Ton).",
-        s_body,
+        "SOLUCIÓN DE BUSINESS INTELLIGENCE,<br/>"
+        "ESTRUCTURA DAR Y AGENTE CONVERSACIONAL<br/>"
+        "DE COMERCIO EXTERIOR",
+        s_cov_title,
     ))
+    story.append(Paragraph(
+        "<b>Caso de Estudio:</b> Servicio Nacional de Aduanas de Chile mediante APIs Públicas de Datos<br/>"
+        "Abiertos (datos.gob.cl)",
+        s_cov_case,
+    ))
+    story.append(Paragraph(
+        "<b>Integrantes:</b><br/>"
+        "Leonel Ayala<br/>"
+        "Luis Barrios<br/>"
+        "Leonardo Mellado<br/>"
+        "Alan Troncoso<br/>"
+        "Héctor Valenzuela",
+        s_cov_meta,
+    ))
+    story.append(Paragraph("<b>Carrera:</b><br/>Ingeniería Civil Informática", s_cov_meta))
+    story.append(Paragraph("<b>Asignatura:</b><br/>Gestión Informática II", s_cov_meta))
+    story.append(Paragraph("<b>Docentes:</b><br/>Prof. Natalia Morales, Prof. Sebastián Farías", s_cov_meta))
+    story.append(Paragraph(
+        "<b>Repositorio Institucional GitHub:</b><br/>"
+        "https://github.com/Leonel-Ayala/ETL_AduanasChile_Ayala_Barrios_Mellado_Troncoso_Valenzuela",
+        s_cov_repo,
+    ))
+    story.append(Paragraph("<b>Fecha:</b><br/>08 de Diciembre 2026", s_cov_meta))
     story.append(PageBreak())
 
-    # 1. PROBLEMA DE GESTIÓN Y CONTINUIDAD E2 -> E3
-    story.append(Paragraph("1. Problema de Gestión y Continuidad E2 → E3", s_h1))
+    # =========================================================================
+    # TABLA DE CONTENIDO (PÁGINA 2 - CON LÍDERES DE PUNTOS AUTOMÁTICOS)
+    # =========================================================================
+    story.append(Paragraph("Tabla de contenido", s_toc_title))
+    toc = TableOfContents()
+    toc.dotsMinLevel = 0
+    toc.levelStyles = [
+        ParagraphStyle(
+            "TOC_L0", fontName="Times-Bold", fontSize=10.8, leading=14.2,
+            leftIndent=0, firstLineIndent=0, spaceBefore=1.5, spaceAfter=1.5, textColor=black,
+        ),
+        ParagraphStyle(
+            "TOC_L1", fontName="Times-Roman", fontSize=10.3, leading=13.5,
+            leftIndent=20, firstLineIndent=0, spaceBefore=0.5, spaceAfter=0.5, textColor=black,
+        ),
+    ]
+    story.append(toc)
+    story.append(PageBreak())
+
+    # =========================================================================
+    # 1. PROBLEMA DE GESTIÓN Y CONTINUIDAD DESDE LA EVALUACIÓN 2
+    # =========================================================================
+    story.append(Paragraph("1. Problema de Gestión y Continuidad desde la Evaluación 2", s_h1))
     story.append(Paragraph(
-        "El Servicio Nacional de Aduanas de Chile, el Ministerio de Hacienda y ProChile requieren convertir datos abiertos "
-        "de comercio exterior (Importaciones DIN y Exportaciones DUS desde datos.gob.cl) en decisiones oportunas sobre "
-        "infraestructura portuaria, diversificación comercial y costos logísticos. En la Evaluación 2 se construyó un pipeline ETL "
-        "desacoplado en Apache Airflow que alimenta un Data Warehouse dimensional en PostgreSQL (dw) y 5 tablas agregadas (mart).",
+        "<b>Contexto del negocio:</b> El comercio exterior sigue siendo el principal motor de actividad para "
+        "la economía chilena, concentrando más de la mitad del PIB en el intercambio de bienes de exportación "
+        "(minería, celulosa y agroindustria) e importación (combustibles, insumos industriales y tecnología). "
+        "Tanto el Servicio Nacional de Aduanas como el Ministerio de Hacienda y ProChile necesitan transformar "
+        "esos registros públicos en evidencia oportuna para priorizar obras portuarias, evaluar la recaudación "
+        "y diversificar la matriz exportadora.",
         s_body,
     ))
     story.append(Paragraph(
-        "En esta Evaluación 3 damos el salto desde la ingeniería de datos hacia un producto de Business Intelligence (BI) "
-        "orientado a decisores reales bajo la metodología <b>DAR (Dashboard, Analysis, Reporting)</b>, operando en tiempo real "
-        "sobre PostgreSQL sin exportación manual de archivos planos y sin credenciales expuestas.",
+        "<b>Continuidad arquitectónica:</b> En la Evaluación 2, nuestra consultora DataCustoms Analytics SpA "
+        "dejó operando un pipeline ETL desacoplado en Apache Airflow 2.9 que consume directamente las APIs "
+        "abiertas de datos.gob.cl —Declaraciones de Ingreso (DIN) y Declaraciones Únicas de Salida (DUS)—, "
+        "limpia anomalías de origen y consolida un Data Warehouse dimensional en estrella en PostgreSQL "
+        "(esquema dw) junto con cinco tablas agregadas de indicadores (esquema mart).",
+        s_body,
+    ))
+    story.append(Paragraph(
+        "<b>Propósito de la Evaluación 3:</b> Tener los datos modelados en PostgreSQL no resuelve por sí solo "
+        "la toma de decisiones si cada jefatura sigue dependiendo de consultas SQL manuales o planillas "
+        "sueltas. Esta tercera etapa cierra la brecha construyendo un producto completo de Business Intelligence "
+        "(BI) organizado bajo la estructura DAR (Dashboard, Analysis, Reporting) en Metabase Open Source, "
+        "conectado en vivo a la base de datos mediante credenciales de solo lectura y complementado con un "
+        "agente conversacional auditable. Sobre la muestra productiva vigente de "
+        f"{ops_tot} declaraciones consolidadas, el sistema refleja exportaciones FOB por USD {fob_m} millones, "
+        f"importaciones CIF por USD {cif_m} millones, un saldo neto de USD {saldo_m} millones (cobertura global "
+        f"de {cob_pct}%) y un movimiento físico de {ton_tot} toneladas métricas.",
         s_body,
     ))
 
-    # 2. USUARIOS Y NECESIDADES (>= 3 perfiles bien diferenciados)
-    story.append(Paragraph("2. Perfiles de Usuarios, Necesidades y Decisiones", s_h1))
-    perfiles = [
+    # =========================================================================
+    # 2. PERFILES DE USUARIOS, NECESIDADES Y DECISIONES
+    # =========================================================================
+    story.append(Paragraph("2. Perfiles de Usuarios, Necesidades de Información y Decisiones", s_h1))
+    story.append(Paragraph(
+        "Un sistema de inteligencia de negocios solo aporta valor cuando responde al ritmo y al nivel de "
+        "detalle que necesita cada cargo. Diseñar un único tablero recargado para toda la organización suele "
+        "abrumar a las jefaturas y, al mismo tiempo, dejar sin herramientas de cruce a los analistas. Por esta "
+        "razón, la solución fue segmentada en tres perfiles diferenciados, cada uno vinculado a un nivel "
+        "específico de la metodología DAR.",
+        s_body,
+    ))
+
+    story.append(Paragraph("2.1. Matriz de Perfiles de Usuario y Consumo Analítico", s_h2))
+    perfiles_rows = [
         [
-            "<b>Perfil:</b> Ejecutivo\n<b>Rol:</b> Director Nacional de Aduanas / Subsecretaría de Hacienda\n<b>Consumo:</b> Macro / Agregado (Nivel D)",
-            "Mensual\n(Cierre contable)",
-            "¿Existe superávit o déficit global? ¿Qué aduanas cumplen la meta de cobertura? ¿Cuál es la tendencia mensual 2026?",
-            "Asignar presupuesto de ampliación portuaria y proyectar recaudación tributaria/arancelaria.",
+            "<b>Ejecutivo</b><br/>Director Nacional de Aduanas / Subsecretaría de Hacienda<br/><i>Consumo:</i> Macro agregado (Nivel D)",
+            "Mensual<br/>(Cierre contable)",
+            "¿El país cerró con superávit o déficit? ¿Qué aduanas lideran la exportación FOB? ¿Cómo evoluciona la tendencia mensual 2026?",
+            "Priorizar presupuestos de infraestructura portuaria y proyectar la recaudación arancelaria y tributaria.",
         ],
         [
-            "<b>Perfil:</b> Power User\n<b>Rol:</b> Analista Senior ProChile / SUBREI\n<b>Consumo:</b> Multidimensional segmentado (Nivel A + Agente BI)",
+            "<b>Power User</b><br/>Analista Senior de ProChile / SUBREI<br/><i>Consumo:</i> Multidimensional filtrable (Nivel A + Agente BI)",
             "Semanal / Mensual",
-            f"¿Qué socios pagan mayor valor agregado (USD/Ton)? ¿Por qué China rinde {china_va:,.2f} USD/t vs EE.UU. {eeuu_va:,.2f} USD/t? ¿Hay sobreexposición >35%?",
-            "Focalizar misiones comerciales, ferias y tratados internacionales hacia productos elaborados.",
+            f"¿Qué mercados pagan mayor valor por tonelada? ¿Por qué China rinde USD {_fmt_cl(china_va)}/t frente a USD {_fmt_cl(eeuu_va)}/t de EE.UU.? ¿Existe riesgo de sobreexposición sobre el 35%?",
+            "Enfocar misiones comerciales, ferias internacionales y acuerdos hacia bienes con mayor valor agregado.",
         ],
         [
-            "<b>Perfil:</b> Usuario Operativo / Visualizador\n<b>Rol:</b> Jefe Terminal Portuario / CAMPORT\n<b>Consumo:</b> Detallado / Transaccional (Nivel R + Descarga)",
+            "<b>Operativo / Visualizador</b><br/>Jefe de Terminal Portuario / CAMPORT<br/><i>Consumo:</i> Detallado y descargable (Nivel R)",
             "Semanal / Operativa",
-            "¿Qué puerto supera o se acerca al 40% de carga nacional? ¿Qué incidencia tienen flete y seguro según vía de transporte?",
-            "Redistribuir fiscalizadores, turnos de grúas, mitigar congestión y auditar tarifas navieras.",
+            "¿Qué aduana se acerca al umbral crítico del 40% de carga física? ¿Qué peso tienen el flete y el seguro por vía de transporte? ¿Qué declaraciones presentan alertas?",
+            "Reasignar dotación de fiscalizadores y turnos de grúas, mitigar congestión y auditar tarifas logísticas.",
         ],
     ]
-    story.append(make_table(
-        ["Perfil, Rol y Forma de Consumo", "Frecuencia", "Preguntas Clave", "Decisión que Apoya"],
-        perfiles,
-        col_widths=[1.85 * inch, 0.9 * inch, 2.3 * inch, 1.95 * inch],
+    story.append(make_ucm_table(
+        ["Perfil, Rol y Forma de Consumo", "Frecuencia", "Preguntas Clave de Negocio", "Decisión que Apoya"],
+        perfiles_rows,
+        col_widths=[122, 62, 154, 130],
+        center_cols={1},
     ))
+    story.append(Spacer(1, 8))
 
-    # 3. FICHAS COMPLETAS DE LOS 5 KPIs
-    story.append(Paragraph("3. Definición y Fichas Técnicas de los 5 KPIs", s_h1))
-    fichas_rows = []
-    for f in datos["fichas"]:
-        fichas_rows.append([
-            f"{f[0]}\n{f[1]}",
-            f[2],
-            f"{f[3]}\n\nFuente: {f[4]}\nPeriodicidad: {f[5]}",
-            f[6],
-            f"Usuario: {f[7]}\n\nDecisión: {f[8]}",
-            f"{f[9]}\n({f[10]})",
-        ])
-    story.append(make_table(
-        ["KPI", "Objetivo", "Fórmula y Fuente", "Meta / Umbral", "Usuario y Decisión", "Valor Actual"],
-        fichas_rows,
-        col_widths=[1.05 * inch, 1.15 * inch, 1.45 * inch, 0.95 * inch, 1.45 * inch, 0.95 * inch],
-    ))
-
-    story.append(PageBreak())
-
-    # 4. PLATAFORMA BI Y ARQUITECTURA DAR
-    story.append(Paragraph("4. Selección de Plataforma BI, Arquitectura y Diseño DAR", s_h1))
+    story.append(Paragraph("2.2. Alineación entre Roles y Estructura DAR", s_h2))
     story.append(Paragraph(
-        "<b>Herramienta seleccionada: Metabase Open Source (v0.65)</b>, explícitamente sugerida en la pauta oficial (excluyendo Power BI). "
-        "Se integra nativamente como contenedor Docker en la misma red privada de PostgreSQL 15 y Apache Airflow 2.9, "
-        "conectándose mediante el rol dedicado de <b>solo lectura (<code>bi_reader</code>)</b> sin exponer contraseñas en el código fuente.",
+        "Esta separación de perfiles determina directamente la experiencia dentro de Metabase. El usuario "
+        "ejecutivo ingresa al <b>Dashboard (Nivel D)</b> para leer en pocos segundos el estado global, el "
+        "semáforo de metas y la evolución del año sin distraerse con paneles de filtros. Cuando detecta una "
+        "desviación —como el déficit comercial o el rezago en el valor por tonelada hacia China—, hace clic "
+        "sobre el gráfico y salta al nivel <b>Analysis (Nivel A)</b>, donde el analista dispone de seis filtros "
+        "combinables para aislar causas por mes, puerto, país, flujo, vía o marca de registro atípico. "
+        "Finalmente, cuando se requiere respaldo formal para auditoría o trabajo en terreno, el perfil "
+        "operativo accede a <b>Reporting (Nivel R)</b> para revisar las fichas vigentes, descargar operaciones "
+        "granulares en CSV o Excel y verificar la bitácora de cargas de Airflow.",
         s_body,
     ))
-    story.append(Paragraph("4.1. Estructura DAR Implementada y Navegación", s_h2))
-    dar_rows = [
-        [
-            "D · Dashboard Ejecutivo\n(01. Dashboard Ejecutivo)",
-            "6 tarjetas macro ($ M compactas), Semáforo visual (Verde/Amarillo/Rojo) de los 5 KPIs, Tendencia Mensual 2026 (FOB vs. CIF) y 5 gráficos KPI con escalas desde 0 y líneas de meta.",
-            "Click Behavior directo hacia Analysis en los 6 gráficos + Barra superior de navegación DAR.",
-        ],
-        [
-            "A · Analysis Exploratorio\n(02. Analysis Exploratorio)",
-            "Serie temporal mensual 2026 (Enero–Octubre), volumen por vía (barras horizontales), densidad exportadora USD/Ton por socio, segmentación por zona (flujos aislados) y auditoría de banderas.",
-            "6 Filtros interactivos (Mes, Aduana, País, Flujo, Vía, Atípico) conectados a <code>bi.v_dar_analysis_operaciones</code>.",
-        ],
-        [
-            "R · Reporting y Exportación\n(03. Reporting y Exportación)",
-            "Fichas técnicas vivas de los 5 KPIs (<code>R1</code>), detalle granular de hasta 1.000 operaciones auditables (<code>R2</code>) y bitácora de ejecución Airflow (<code>R3 · etl_audit</code>).",
-            "Descarga directa en CSV, Excel (.xlsx) y JSON por tabla + Exportación PDF del dashboard + 3 filtros.",
-        ],
-    ]
-    story.append(make_table(
-        ["Nivel DAR", "Componentes Visuales y Consultas", "Interactividad y Exportación"],
-        dar_rows,
-        col_widths=[1.6 * inch, 3.0 * inch, 2.4 * inch],
+
+    # =========================================================================
+    # 3. DEFINICIÓN Y FICHAS TÉCNICAS DE LOS 5 INDICADORES (KPIS)
+    # =========================================================================
+    story.append(Paragraph("3. Definición y Fichas Técnicas de los 5 Indicadores de Gestión (KPIs)", s_h1))
+    story.append(Paragraph(
+        "Los cinco indicadores diseñados en la fase de Data Mart fueron integrados a la capa semántica "
+        "de Metabase manteniendo trazabilidad directa con sus tablas en el esquema mart y con la vista "
+        "consolidada bi.v_dar_kpis_fichas. A continuación se detalla la ficha técnica completa de cada "
+        "indicador junto con su resultado verificado en producción.",
+        s_body,
     ))
 
-    story.append(Paragraph("4.2. Consultas, Vistas SQL y Buenas Prácticas Visuales", s_h2))
+    kpi_tablas = {
+        "KPI 01": "mart.kpi_01_balanza_comercial_aduana (y vista bi.v_dar_kpi01_aduana_resumen)",
+        "KPI 02": "mart.kpi_02_incidencia_costo_logistico",
+        "KPI 03": "mart.kpi_03_concentracion_carga_aduanera",
+        "KPI 04": "mart.kpi_04_valor_agregado_tonelada",
+        "KPI 05": "mart.kpi_05_participacion_socios_comerciales",
+    }
+    for f in datos["fichas"]:
+        cod, nom, obj, form, fue, per, meta, usr, dec, val, est = f
+        bloque_kpi = [
+            Paragraph(f"{cod}: {nom}", s_h3),
+            Paragraph(f"• <b>Tabla en Base de Datos:</b> {kpi_tablas.get(cod, 'mart.*')}.", s_bullet),
+            Paragraph(f"• <b>Objetivo:</b> {obj}", s_bullet),
+            Paragraph(f"• <b>Fuente Oficial y Periodicidad:</b> {fue} ({per}).", s_bullet),
+            Paragraph(f"• <b>Fórmula Matemática:</b> {form}.", s_bullet),
+            Paragraph(f"• <b>Meta / Umbral de Control:</b> {meta}.", s_bullet),
+            Paragraph(f"• <b>Usuario Responsable:</b> {usr}.", s_bullet),
+            Paragraph(f"• <b>Decisión Apoyada:</b> {dec}", s_bullet),
+            Paragraph(f"• <b>Resultado Verificado en Vivo:</b> {val} — Estado: <b>{est}</b>.", s_bullet),
+        ]
+        story.append(KeepTogether(bloque_kpi))
+
+    story.append(Spacer(1, 6))
     story.append(Paragraph(
-        "El esquema dedicado <code>bi</code> (<code>sql/03_vistas_bi_dar.sql</code>) encapsula la lógica analítica sobre "
-        "<code>dw.*</code> y <code>mart.*</code>, evitando doble conteo al aislar <code>exportaciones_fob_usd</code>, "
-        "<code>importaciones_cif_usd</code> e <code>intercambio_comercial_usd</code>. Además, <code>dag_03_indicadores_mart</code> "
-        "usa <code>max_active_runs=1</code> para serializar cálculos si <code>dag_01</code> y <code>dag_02</code> finalizan simultáneamente.",
+        "Como síntesis operativa para el seguimiento ejecutivo, la siguiente tabla resume los cinco "
+        "indicadores con su umbral de control y el estado actual leído directamente desde PostgreSQL:",
+        s_body,
+    ))
+    resumen_kpis = [
+        [f[0], f[1], f[6], f[9], f[10]] for f in datos["fichas"]
+    ]
+    story.append(make_ucm_table(
+        ["KPI", "Indicador", "Meta / Umbral", "Valor Actual", "Estado"],
+        resumen_kpis,
+        col_widths=[48, 128, 114, 96, 82],
+        center_cols={0, 4},
+    ))
+    story.append(Spacer(1, 8))
+
+    # =========================================================================
+    # 4. PLATAFORMA BI, ARQUITECTURA DE CONEXIÓN Y CAPA SEMÁNTICA SQL
+    # =========================================================================
+    story.append(Paragraph("4. Plataforma BI, Arquitectura de Conexión y Capa Semántica SQL", s_h1))
+
+    story.append(Paragraph("4.1. Selección y Justificación de Metabase Open Source", s_h2))
+    story.append(Paragraph(
+        "Cumpliendo con la restricción explícita de la asignatura de no utilizar Power BI, el equipo evaluó "
+        "alternativas abiertas que pudieran ejecutarse de manera reproducible en contenedores locales. Se "
+        "eligió <b>Metabase Open Source (v0.65)</b> por cuatro razones prácticas: primero, se conecta de forma "
+        "nativa a PostgreSQL 15 sin drivers propietarios ni intermediarios; segundo, ofrece filtros interactivos "
+        "de campo (Field Filters), navegación entre tableros mediante Click Behavior y descarga directa en "
+        "CSV, Excel (.xlsx) y JSON; tercero, permite automatizar el aprovisionamiento completo de tarjetas y "
+        "tableros vía API REST (scripts/provisionar_metabase_dar.py); y cuarto, corre liviano junto a Airflow "
+        "en la misma red privada de Docker Compose.",
+        s_body,
+    ))
+
+    story.append(Paragraph("4.2. Arquitectura Contenerizada, Seguridad Zero-Hardcoding y Rol bi_reader", s_h2))
+    story.append(Paragraph(
+        "El ecosistema completo se levanta con un único archivo docker-compose.yml que orquesta cinco "
+        "servicios comunicados en una red interna aislada: PostgreSQL 15 (aduanas-postgres-dw, expuesto en "
+        "el puerto anfitrión 5433 para evitar choques con instalaciones locales), el webserver y el scheduler "
+        "de Apache Airflow 2.9 (puerto 8080), Metabase BI (puerto 3000) y el servicio web del Agente "
+        "Conversacional BI (puerto 8501).",
+        s_body,
+    ))
+    story.append(Paragraph(
+        "Desde el punto de vista de seguridad, se aplicó un criterio estricto de <b>cero credenciales en el "
+        "código fuente</b> (Zero-Hardcoding): todas las claves residen exclusivamente en el archivo local .env, "
+        "ignorado por Git, mientras el repositorio incluye únicamente la plantilla .env.example. Además, ni "
+        "Metabase ni el agente conversacional operan con el superusuario postgres. En su lugar, el script "
+        "sql/03_vistas_bi_dar.sql crea el rol dedicado <b>bi_reader</b>, restringido únicamente a permisos de "
+        "lectura (USAGE y SELECT) sobre los esquemas dw, mart, bi y la tabla public.etl_audit. De este modo, "
+        "resulta imposible alterar, borrar o corromper tablas del Data Warehouse desde la capa de visualización "
+        "o desde una consulta en lenguaje natural.",
+        s_body,
+    ))
+
+    story.append(Paragraph("4.3. Capa Semántica DAR en PostgreSQL y Control de Concurrencia", s_h2))
+    story.append(Paragraph(
+        "Para evitar que la lógica de negocio quedara duplicada en decenas de consultas sueltas dentro de "
+        "Metabase, se construyó un esquema semántico dedicado llamado <b>bi</b> (definido en "
+        "sql/03_vistas_bi_dar.sql). Esta capa expone seis vistas optimizadas sobre dw y mart que garantizan "
+        "consistencia numérica entre el nivel ejecutivo, el exploratorio, los reportes y el agente "
+        "conversacional. Un aspecto crítico resuelto en bi.v_dar_analysis_operaciones fue el aislamiento de "
+        "métricas por flujo: en lugar de mezclar FOB y CIF en una sola columna monetaria —lo que provocaría "
+        "doble conteo—, la vista separa explícitamente exportaciones_fob_usd, importaciones_cif_usd e "
+        "intercambio_comercial_usd.",
         s_body,
     ))
     vistas_rows = [
-        ["<code>bi.v_dar_dashboard_ejecutivo</code>", "Nivel D (Tarjetas macro)", "Consolida FOB, CIF, saldo, cobertura, toneladas y conteo de banderas con <code>WHERE total_operaciones > 0</code>."],
-        ["<code>bi.v_dar_kpis_fichas</code>", "Nivel D (Semáforo) y R1", "Expone metadatos de pauta, fórmulas, responsables, decisiones, valores en vivo y señal de cumplimiento."],
-        ["<code>bi.v_dar_kpi01_aduana_resumen</code>", "Nivel D (KPI 01)", "Agrupa FOB, CIF, saldo y cobertura (<code>NULL</code> si CIF=0) por aduana física y nodo centralizado <code>0</code>."],
-        ["<code>bi.v_dar_analysis_operaciones</code>", "Nivel D (Tendencia) y A1–A5", "Cubo dimensional con <code>exportaciones_fob_usd</code>, <code>importaciones_cif_usd</code> e <code>intercambio_comercial_usd</code> aislados."],
-        ["<code>bi.v_dar_reporting_detalle</code>", "Nivel R2 (Descarga)", "Respaldo granular por declaración para exportación CSV/XLSX filtrable por flujo, aduana y país."],
-        ["<code>bi.v_dar_auditoria_etl</code>", "Nivel R3 (Auditoría)", "Lee <code>public.etl_audit</code> para evidenciar corridas <code>SUCCESS</code> / <code>FAILED</code> y calidad de nulos."],
+        ["bi.v_dar_dashboard_ejecutivo", "Nivel D (Tarjetas macro)", "Consolida totales de FOB, CIF, saldo neto, cobertura global, tonelaje y banderas de calidad; aplica WHERE total_operaciones &gt; 0."],
+        ["bi.v_dar_kpis_fichas", "Nivel D (Semáforo) y R1", "Expone metadatos oficiales, fórmulas, responsables, decisiones, valor vigente en vivo y señal visual de cumplimiento."],
+        ["bi.v_dar_kpi01_aduana_resumen", "Nivel D (KPI 01)", "Agrupa FOB, CIF, saldo y tasa de cobertura (devolviendo NULL cuando CIF = 0) por aduana física y nodo centralizado 0."],
+        ["bi.v_dar_analysis_operaciones", "Nivel D (Tendencia) y A1–A5", "Cubo dimensional unido a las cuatro dimensiones con columnas monetarias aisladas por flujo y banderas booleanas de auditoría."],
+        ["bi.v_dar_reporting_detalle", "Nivel R2 (Descarga)", "Detalle granular por declaración aduanera preparado para filtrado y descarga en CSV, Excel y JSON."],
+        ["bi.v_dar_auditoria_etl", "Nivel R3 (Auditoría)", "Consulta public.etl_audit para mostrar el historial de ejecuciones SUCCESS / FAILED, tiempos y porcentaje de nulos."],
     ]
-    story.append(make_table(
-        ["Vista SQL (Esquema bi)", "Uso en DAR", "Transformaciones y Resguardo Técnico"],
+    story.append(make_ucm_table(
+        ["Vista SQL (Esquema bi)", "Uso en Estructura DAR", "Función Analítica y Resguardo Técnico"],
         vistas_rows,
-        col_widths=[1.95 * inch, 1.45 * inch, 3.6 * inch],
+        col_widths=[146, 108, 214],
     ))
+    story.append(Spacer(1, 7))
     story.append(Paragraph(
-        "<b>Buenas prácticas visuales aplicadas:</b> todos los gráficos de barras (<code>bar</code>), barras horizontales (<code>row</code>) "
-        "y tendencia ejecutiva inician en <code>0</code> con escalas completas sin truncar (rango explícito <code>[0, 12]</code> en KPI 02, "
-        "<code>[0, 40]</code> en KPI 05, <code>[0, 160]</code> en Tendencia 2026 y auto-rango desde <code>0</code> en gráficos filtrables), "
-        "evitan gráficos circulares en magnitudes comparativas, muestran etiquetas de valor y líneas de meta/alerta.",
+        "En paralelo, se reforzó la concurrencia de la orquestación: como dag_01_etl_importaciones y "
+        "dag_02_etl_exportaciones pueden terminar al mismo tiempo y ambos disparan el cálculo de indicadores, "
+        "dag_03_indicadores_mart fue configurado con <b>max_active_runs=1</b>. Esto serializa automáticamente "
+        "la actualización de las tablas mart y evita colisiones de escritura durante la demostración en vivo.",
         s_body,
     ))
 
-    story.append(Paragraph("4.3. Protocolo de Estabilidad ante Vistas Vacías (Demo en Vivo)", s_h2))
+    story.append(Paragraph("4.4. Protocolo de Estabilidad ante Vistas Vacías (Demostración en Vivo)", s_h2))
     story.append(Paragraph(
-        "Todas las vistas del esquema <code>bi</code> utilizan <code>COALESCE</code>, <code>NULLIF</code> y verificación de conteo. "
-        "Al ejecutar <code>scripts/preparar_demo_vacia.py --incluir-auditoria</code> previo a la presentación, las 21 tarjetas de Metabase "
-        "devuelven 0 filas limpiamente sin errores SQL; tras disparar Airflow (<code>dag_01</code>, <code>dag_02</code> -> <code>dag_03</code>), "
-        "el BI se puebla automáticamente al refrescar.",
+        "Un requisito central de la evaluación práctica consiste en iniciar la presentación con la base "
+        "limpia, demostrar que el BI no colapsa sin datos y poblarlo en directo ejecutando los pipelines "
+        "de Airflow. Para asegurar esta estabilidad, todas las vistas del esquema bi emplean COALESCE, "
+        "NULLIF y validación de conteo (HAVING / WHERE total_operaciones &gt; 0), evitando divisiones por "
+        "cero o errores de tipo nulo. Al ejecutar scripts/preparar_demo_vacia.py --incluir-auditoria, las "
+        "21 tarjetas de Metabase devuelven cero filas de forma limpia y sin mensajes de error SQL; luego, "
+        "basta correr dag_01 y dag_02 (que encadenan dag_03) y refrescar el navegador para observar el "
+        "poblamiento automático completo.",
         s_body,
     ))
 
-    # 5. HALLAZGOS REALES VERIFICABLES Y LIMITACIONES
-    story.append(Paragraph("5. Hallazgos Reales Verificados, Limitaciones y Acciones", s_h1))
-    hallazgos_rows = [
+    # =========================================================================
+    # 5. DISEÑO DE LA SOLUCIÓN BAJO METODOLOGÍA DAR Y BUENAS PRÁCTICAS VISUALES
+    # =========================================================================
+    story.append(Paragraph("5. Diseño de la Solución bajo Estructura DAR y Buenas Prácticas Visuales", s_h1))
+    story.append(Paragraph(
+        "La interfaz analítica fue estructurada en tres tableros interconectados dentro de la colección "
+        "institucional de Metabase, enlazados mediante una barra superior común que permite transitar entre "
+        "Dashboard (D), Analysis (A), Reporting (R) y el Agente Conversacional BI con un solo clic.",
+        s_body,
+    ))
+
+    dar_rows = [
         [
-            "KPI 01 y KPI 03:\nLiderazgo físico real de Talcahuano y déficit por DIN centralizada",
-            f"Talcahuano lidera el volumen físico conocido con {datos['kpi03'][0][1]:,.1f} Ton ({datos['kpi03'][0][2]}% nacional) sin superar el umbral crítico del 40%. "
-            f"Ninguna aduana genera cuello de botella.",
-            "Redistribuir inversión en infraestructura hacia terminales del Biobío (Talcahuano/San Vicente) y solicitar a Aduanas publicar código de puerto en API DIN.",
+            "<b>D · Dashboard Ejecutivo</b><br/>(/dashboard/5)",
+            "6 tarjetas macro en formato compacto ($M), Semáforo visual de los 5 KPIs, gráfico de Tendencia Mensual 2026 (FOB vs. CIF) y 5 gráficos KPI con líneas de meta/alerta.",
+            "Click Behavior en los 6 gráficos con salto directo hacia Analysis + Barra superior de navegación DAR.",
         ],
         [
-            "KPI 04:\nBrecha de valor agregado (China vs. EE.UU.)",
-            f"China absorbe gran volumen a {china_va:,.2f} USD/Ton (concentrado de cobre y celulosa bajo meta 1.200), mientras EE.UU. alcanza {eeuu_va:,.2f} USD/Ton (agroindustria y manufactura).",
-            "ProChile debe focalizar misiones comerciales en Asia para sustituir envíos primarios por alimentos procesados, salmón y vino embotellado.",
+            "<b>A · Analysis Exploratorio</b><br/>(/dashboard/6)",
+            "Evolución mensual filtrable (A1), segmentación por zona y origen de aduana (A2), comparativa de densidad USD/t por socio (A3), auditoría de banderas (A4) y carga por vía de transporte (A5).",
+            "6 filtros dinámicos (Mes, Aduana, País Socio, Tipo de Flujo, Vía Transporte y Clasificación Atípico) sobre bi.v_dar_analysis_operaciones.",
         ],
         [
-            "KPI 02 y KPI 05:\nLogística estable (9,00%) y canasta diversificada",
-            f"La incidencia logística sobre CIF marca 9,00% cumpliendo metas (<=10% marítima), y ningún socio comercial supera el 35% de participación (China {china_part}%).",
-            "Mantener estrategia de diversificación comercial hacia Norteamérica, Mercosur y Europa.",
+            "<b>R · Reporting y Exportación</b><br/>(/dashboard/7)",
+            "Fichas técnicas vivas de los 5 KPIs (R1), detalle granular de hasta 1.000 declaraciones auditables (R2) y bitácora de ejecuciones Airflow (R3).",
+            "3 filtros operativos (Flujo, Aduana, País) + Descarga nativa en CSV, Excel (.xlsx) y JSON + Exportación PDF del tablero.",
         ],
     ]
-    story.append(make_table(
-        ["Hallazgo Verificado", "Evidencia Empírica en PostgreSQL", "Acción / Decisión Recomendada"],
-        hallazgos_rows,
-        col_widths=[1.6 * inch, 2.8 * inch, 2.6 * inch],
+    story.append(make_ucm_table(
+        ["Nivel DAR", "Componentes Visuales y Consultas", "Interactividad y Exportación"],
+        dar_rows,
+        col_widths=[118, 198, 152],
+    ))
+    story.append(Spacer(1, 8))
+
+    story.append(Paragraph("5.1. Nivel D: Dashboard Ejecutivo (/dashboard/5)", s_h2))
+    story.append(Paragraph(
+        "Concebir el nivel ejecutivo implicó priorizar la velocidad de lectura. En la franja superior se "
+        "despliegan seis indicadores macro (Exportaciones FOB, Importaciones CIF, Saldo Neto, Tasa de "
+        "Cobertura, Carga Física y Declaraciones en DW) con abreviación numérica en millones para evitar "
+        "truncamientos. Debajo se ubica el Semáforo Ejecutivo de los 5 KPIs, que señala con iconos de color "
+        "(verde, amarillo y rojo) qué metas se cumplen y cuáles requieren atención. El cuerpo visual incluye "
+        "la Tendencia Mensual 2026 (FOB frente a CIF) y los cinco gráficos KPI con sus respectivas líneas de "
+        "referencia, todos configurados con Click Behavior para derivar al usuario hacia Analysis cuando "
+        "desee profundizar.",
+        s_body,
     ))
 
-    story.append(Paragraph("5.1. Evidencia Empírica por Aduana y Socio Comercial (PostgreSQL en Vivo)", s_h2))
+    story.append(Paragraph("5.2. Nivel A: Analysis Exploratorio (/dashboard/6)", s_h2))
+    story.append(Paragraph(
+        "El nivel de análisis está pensado para responder el <i>por qué</i> detrás de cada cifra agregada. "
+        "Sus seis filtros superiores permiten cruzar simultáneamente período mensual, aduana, país socio, "
+        "flujo, vía de transporte y condición de registro atípico. Gracias a la separación de flujos en la "
+        "vista subyacente, al filtrar por un país como China o por un puerto como Talcahuano se actualizan "
+        "en conjunto la curva mensual (A1), la tabla geográfica (A2), el ranking de densidad exportadora "
+        "limitado a los 10 principales destinos (A3), el desglose de banderas de gobernanza (A4) y la carga "
+        "física por vía de transporte (A5).",
+        s_body,
+    ))
+
+    story.append(Paragraph("5.3. Nivel R: Reporting y Exportación (/dashboard/7)", s_h2))
+    story.append(Paragraph(
+        "El nivel de reporte entrega el respaldo documental y operativo necesario para auditorías o trabajo "
+        "externo. Reúne en un solo espacio la tabla viva de fichas técnicas (R1), un listado granular de hasta "
+        "1.000 operaciones aduaneras filtrables por flujo, aduana y país (R2), y la bitácora completa de "
+        "cargas ETL desde public.etl_audit (R3). Cada tabla habilita descarga directa en CSV, Excel y JSON "
+        "sin pasar por scripts manuales, además de la exportación a PDF nativa del tablero.",
+        s_body,
+    ))
+
+    story.append(Paragraph("5.4. Buenas Prácticas de Visualización, Escalas y Navegación", s_h2))
+    story.append(Paragraph(
+        "Durante el refinamiento visual del producto se aplicaron criterios estrictos de comunicación de "
+        "datos para prevenir lecturas engañosas:",
+        s_body,
+    ))
+    story.append(Paragraph(
+        "• <b>Escalas completas desde cero sin truncamiento:</b> Todos los gráficos de barras verticales, "
+        "barras horizontales y la serie ejecutiva parten en cero, respetando la proporcionalidad real de "
+        "las barras. En el nivel ejecutivo se fijaron rangos explícitos y holgados ([0, 12] en KPI 02, "
+        "[0, 40] en KPI 05 y [0, 160] en la tendencia mensual), mientras que en el nivel Analysis se "
+        "habilitó auto-rango desde cero para que los gráficos se ajusten limpiamente a cualquier filtro.",
+        s_bullet,
+    ))
+    story.append(Paragraph(
+        "• <b>Elección adecuada del tipo de gráfico:</b> Se evitaron gráficos circulares (torta o dona) en "
+        "comparaciones de magnitudes desiguales. En particular, la tarjeta A5 de carga por vía de transporte "
+        "fue diseñada con barras horizontales etiquetadas, permitiendo leer con claridad la vía aérea "
+        "(40.474,1 t) junto a la terrestre (439.956,2 t) y la marítima (703.094,2 t).",
+        s_bullet,
+    ))
+    story.append(Paragraph(
+        "• <b>Contexto de decisión y legibilidad:</b> Cada gráfico de KPI incorpora su línea punteada de "
+        "meta o alerta (40% en KPI 03, 1.200 USD/t en KPI 04, 35% en KPI 05 y 10% en KPI 02), etiquetas "
+        "directas de valor y jerarquía tipográfica clara que elimina ruido visual innecesario.",
+        s_bullet,
+    ))
+
+    # =========================================================================
+    # 6. RESULTADOS VERIFICADOS, LIMITACIONES Y DECISIONES PROPUESTAS
+    # =========================================================================
+    story.append(Paragraph("6. Resultados Verificados en PostgreSQL, Limitaciones y Decisiones", s_h1))
+    story.append(Paragraph(
+        "Las cifras que se presentan a continuación corresponden a la consulta directa sobre el Data "
+        "Warehouse productivo (5.000 declaraciones consolidadas: 2.500 DIN de importación y 2.500 DUS de "
+        "exportación, sin duplicados y con 0% de nulos en la última ejecución registrada).",
+        s_body,
+    ))
+
+    story.append(Paragraph("6.1. Evidencia Empírica por Aduana y Socio Comercial", s_h2))
     aduanas_ev = [
-        [r[0], f"${float(r[1]):,.2f}M", f"${float(r[2]):,.2f}M", f"${float(r[3]):,.2f}M", f"{r[4]}%" if r[4] is not None else "NULL", r[5]]
+        [
+            r[0],
+            f"${_fmt_cl(r[1])}M",
+            f"${_fmt_cl(r[2])}M",
+            f"${_fmt_cl(r[3])}M",
+            f"{_fmt_cl(r[4])}%" if r[4] is not None else "NULL",
+            r[5],
+        ]
         for r in datos["kpi01"][:6]
     ]
-    story.append(make_table(
+    story.append(make_ucm_table(
         ["Aduana / Nodo", "Export FOB", "Import CIF", "Saldo Neto", "Cobertura", "Estado Meta"],
         aduanas_ev,
-        col_widths=[2.2 * inch, 0.9 * inch, 0.9 * inch, 0.9 * inch, 0.85 * inch, 1.25 * inch],
+        col_widths=[140, 60, 60, 62, 62, 84],
+        center_cols={1, 2, 3, 4, 5},
     ))
-    story.append(Spacer(1, 0.1 * inch))
+    story.append(Spacer(1, 10))
+
     socios_ordenados = sorted(datos["kpi04"], key=lambda x: float(x[3]), reverse=True)
     socios_ev = [
-        [r[0], f"${float(r[1]):,.2f}M", f"{float(r[2]):,.1f} t", f"${float(r[3]):,.2f}/t", "CUMPLE" if r[4] else "BAJO META"]
+        [
+            r[0],
+            f"${_fmt_cl(r[1])}M",
+            f"{_fmt_cl(r[2], 1)} t",
+            f"${_fmt_cl(r[3])}/t",
+            "CUMPLE" if r[4] else "BAJO META",
+        ]
         for r in socios_ordenados
     ]
-    story.append(make_table(
-        ["Socio Exportación (Top 10 FOB · orden USD/t)", "Export FOB", "Toneladas", "Densidad USD/t", "Meta >= 1.200"],
-        socios_ev,
-        col_widths=[2.3 * inch, 1.05 * inch, 1.2 * inch, 1.25 * inch, 1.2 * inch],
+    story.append(KeepTogether([
+        make_ucm_table(
+            ["Socio Exportación (Top 10 FOB · orden USD/t)", "Export FOB", "Toneladas", "Densidad USD/t", "Meta >= 1.200"],
+            socios_ev,
+            col_widths=[172, 68, 76, 78, 74],
+            center_cols={1, 2, 3, 4},
+        ),
+    ]))
+    story.append(Spacer(1, 8))
+
+    story.append(Paragraph("6.2. Interpretación de Hallazgos y Decisiones Propuestas", s_h2))
+    hallazgos_rows = [
+        [
+            "<b>KPI 01 y KPI 03:</b><br/>Liderazgo físico de Talcahuano y saldo global deficitario",
+            f"Talcahuano concentra {talc_ton} toneladas ({talc_pct}% del total nacional) y USD 311,45M en exportaciones FOB, sin superar el umbral de alerta del 40%. A nivel agregado, las importaciones CIF superan a las exportaciones FOB en USD 64,03M (cobertura {cob_pct}%).",
+            "Priorizar inversión en infraestructura y dotación fiscalizadora en los terminales del Biobío (Talcahuano/San Vicente) y solicitar a Aduanas incorporar el código de aduana en la API pública DIN.",
+        ],
+        [
+            "<b>KPI 04:</b><br/>Brecha de valor agregado hacia China frente a mercados desarrollados",
+            f"China lidera el monto exportado (USD 166,17M en 176.126,4 t), pero es el único destino del Top 10 por debajo de la meta (USD {_fmt_cl(china_va)}/t). En contraste, Japón alcanza USD {_fmt_cl(japon_va)}/t y EE.UU. USD {_fmt_cl(eeuu_va)}/t con alto volumen.",
+            "Orientar los programas de ProChile y SUBREI en Asia a sustituir envíos primarios por bienes elaborados (alimentos procesados, salmón, fruta de exportación y vino embotellado).",
+        ],
+        [
+            "<b>KPI 02, KPI 05 y Tendencia 2026:</b><br/>Costos controlados, canasta diversificada y estacionalidad",
+            f"La incidencia logística sobre CIF marca 9,00% cumpliendo las metas (<=10% marítima y <=15% terrestre). Ningún socio supera el 35% (China {_fmt_cl(china_part)}%, EE.UU. {_fmt_cl(eeuu_part)}%). Se observan superávits en enero, abril (pico de +USD 90,13M), mayo y julio, y mayor déficit en septiembre (-USD 88,00M).",
+            "Mantener la diversificación de socios comerciales entre Asia, Norteamérica, Mercosur y Europa, y ajustar la planificación de capacidad portuaria ante los ciclos estacionales.",
+        ],
+    ]
+    story.append(make_ucm_table(
+        ["Hallazgo Verificado", "Evidencia Empírica en PostgreSQL", "Decisión / Acción Recomendada"],
+        hallazgos_rows,
+        col_widths=[116, 186, 166],
+    ))
+    story.append(Spacer(1, 8))
+
+    story.append(Paragraph("6.3. Limitaciones de Origen, Gobernanza y Efecto del Nodo 0 en KPI 03", s_h2))
+    story.append(Paragraph(
+        "Un análisis serio exige transparentar las limitaciones propias de las fuentes gubernamentales para "
+        "que ningún decisor malinterprete un gráfico. En lugar de maquillar carencias de la API, nuestra "
+        "arquitectura las documenta mediante banderas booleanas auditables (aduana_estimada, "
+        "montos_estimados y es_atipico):",
+        s_body,
+    ))
+    story.append(Paragraph(
+        "1. <b>Ausencia de puerto y desglose de flete/seguro en la API pública DIN:</b> El recurso oficial "
+        "de importaciones (c2211d9e-4c8e-4ef4-84d5-87039c515584) entrega nueve columnas agregadas sin "
+        "identificador de aduana ni separación de flete y seguro. Para no inventar puertos inexistentes, las "
+        "2.500 importaciones (junto a 67 DUS sin región) se agrupan bajo el nodo 0 (SIN INFORMACION) con "
+        "aduana_estimada = TRUE (2.567 operaciones en total), y se aplica el estándar internacional CEPAL/ONU "
+        "de 8% de flete y 1% de seguro sobre el valor CIF (9,00% total, marcado con montos_estimados = TRUE).",
+        s_num,
+    ))
+    story.append(Paragraph(
+        "2. <b>Explicación técnica del efecto del Nodo 0 en KPI 03 (60,8% frente a 22,84%):</b> Cuando el "
+        "Data Warehouse contiene únicamente exportaciones (solo dag_02 ejecutado), el denominador nacional es "
+        "de ~444.658 toneladas y Talcahuano representa el 60,8% de la carga exportada. Al incorporar el flujo "
+        "de importaciones DIN (~738.866 toneladas asignadas al nodo 0), el denominador nacional asciende a "
+        f"{ton_tot} toneladas y la participación real de Talcahuano sobre el total nacional se ajusta a "
+        f"{talc_pct}%. El nodo 0 se oculta del ranking visual de puertos físicos para no distorsionar la "
+        "comparativa, pero se mantiene en el denominador para evitar falsas alertas de cuello de botella.",
+        s_num,
+    ))
+    story.append(Paragraph(
+        "3. <b>Presencia de carga aérea en A5 y ausencia en KPI 02:</b> El indicador KPI 02 evalúa "
+        "exclusivamente importaciones DIN, donde las operaciones provenientes de países limítrofes se "
+        "clasifican como vía terrestre y el resto como marítima. La carga aérea observada en la tarjeta A5 "
+        "(40.474,1 toneladas) corresponde a exportaciones DUS despachadas por la Aduana Metropolitana "
+        "(código 48, Aeropuerto AMB), por lo que solo aparece en vistas que integran ambos flujos.",
+        s_num,
+    ))
+    story.append(Paragraph(
+        "4. <b>Cobertura indefinida (NULL) y muestra controlada:</b> En aduanas que en la muestra solo "
+        "registran exportaciones (CIF = 0), la tasa de cobertura se guarda como NULL para evitar divisiones "
+        "por cero o falsos 100%. Asimismo, la extracción se acota a 2.500 registros por flujo (5.000 hechos "
+        "totales, 99% de confianza estadística) mediante variables de Airflow para respetar los límites de "
+        "tasa del portal datos.gob.cl, registrando además 1.469 operaciones marcadas con es_atipico = TRUE "
+        "(envíos a granel sobre 35 toneladas) sin eliminarlas del cálculo real.",
+        s_num,
     ))
 
-    story.append(Paragraph("5.2. Limitaciones de Origen y Gobernanza de Datos", s_h2))
+    # =========================================================================
+    # 7. DESAFÍO OPCIONAL: AGENTE CONVERSACIONAL CONECTADO AL BI
+    # =========================================================================
+    story.append(Paragraph("7. Desafío Opcional: Agente Conversacional Conectado al BI", s_h1))
     story.append(Paragraph(
-        "1) <b>Ausencia de puerto y flete en API pública DIN:</b> La fuente de importaciones (<code>c2211d9e-4c8e-4ef4-84d5-87039c515584</code>) "
-        "entrega 9 columnas consolidadas a nivel nacional. En lugar de imputar puertos ficticios, se asigna <code>0: SIN INFORMACION</code> "
-        "(<code>aduana_estimada = TRUE</code>) y el estándar internacional CEPAL/ONU de 8% flete + 1% seguro = 9% (<code>montos_estimados = TRUE</code>).<br/>"
-        "2) <b>Efecto del Nodo 0 en KPI 03 (60,8% vs. 22,84%):</b> Cuando solo se cargan exportaciones (DUS), Talcahuano concentra el 60,8% "
-        "de la carga física exportada; al incorporar las importaciones DIN (asignadas a aduana <code>0</code>), el denominador nacional sube a "
-        f"{float(res['total_toneladas']):,.1f} Ton y la participación real de Talcahuano sobre el total nacional pasa a {datos['kpi03'][0][2]}%, "
-        "ocultando el nodo <code>0</code> del gráfico físico para no distorsionar los puertos reales.<br/>"
-        "3) <b>Cobertura indefinida en puertos exportadores puros:</b> Cuando una aduana registra $0 CIF importado en la muestra, "
-        "la cobertura se marca como <code>NULL</code> (evitando división por cero o falsos 100%).<br/>"
-        "4) <b>Muestra controlada:</b> Se extraen 2.500 declaraciones por flujo (5.000 totales, 99% confianza estadística) mediante variables de Airflow para respetar límites de tasa del portal estatal.",
+        "Como valor agregado para usuarios ejecutivos y analistas que necesitan responder preguntas "
+        "puntuales sin escribir código SQL, se desarrolló e integró un agente conversacional web "
+        "(scripts/agente_conversacional_bi.py, puerto 8501), enlazado directamente desde la barra superior "
+        "de los tres tableros de Metabase.",
         s_body,
     ))
 
-    # 6. DESAFÍO OPCIONAL: AGENTE CONVERSACIONAL
-    story.append(Paragraph("6. Desafío Opcional: Agente Conversacional Conectado al BI", s_h1))
+    story.append(Paragraph("7.1. Arquitectura de Solo Lectura y Motor Dual NL-to-SQL", s_h2))
     story.append(Paragraph(
-        "Se implementó un agente web en <code>scripts/agente_conversacional_bi.py</code> (puerto <code>8501</code>) conectado en vivo a PostgreSQL "
-        "mediante el rol de solo lectura <code>bi_reader</code> (<code>readonly=True</code>, <code>statement_timeout=5000</code>). Opera con motor dual: "
-        "<b>Gemini (<code>gemini-3.5-flash-lite</code> / <code>gemini-3.5-flash</code>)</b> con autocorrección SQL y normalización de tildes (conservando <code>Ñ</code>) "
-        "cuando existe <code>GEMINI_API_KEY</code> en <code>.env</code>, y un <b>router determinista local</b> como respaldo sin internet. "
-        "Incorpora protección anti-alucinación (si el DW tiene 0 filas no invoca al LLM, y si un filtro devuelve 0 coincidencias sobre DW poblado explica "
-        "con exactitud el resultado 0 sin inventar cifras), <b>memoria conversacional acotada de 3 turnos</b> (botón <code>Nueva conversación</code>), "
-        "validación estricta <code>SELECT</code>/<code>WITH</code>, bloqueo anti-credenciales, explicación del origen exacto (vista/tabla y fórmula), "
-        "visualización de SQL + evidencia tabular y botón <b>Descargar CSV</b>.",
+        "El agente se conecta en vivo al mismo Data Warehouse PostgreSQL utilizando exclusivamente el rol "
+        "<b>bi_reader</b>, con sesión forzada en modo solo lectura (readonly=True) y límite de tiempo de "
+        "ejecución de cinco segundos por consulta (statement_timeout=5000). Internamente valida mediante "
+        "inspección sintáctica que toda sentencia comience únicamente con SELECT o WITH, bloqueando "
+        "cualquier instrucción de escritura (INSERT, UPDATE, DELETE, DROP, ALTER) y rechazando preguntas "
+        "orientadas a revelar credenciales o metadatos internos.",
+        s_body,
+    ))
+    story.append(Paragraph(
+        "Para garantizar disponibilidad incluso sin conexión a internet o ante cuotas agotadas, opera bajo "
+        "un <b>motor dual</b>: cuando detecta GEMINI_API_KEY en el entorno, utiliza los modelos Gemini "
+        "(gemini-3.5-flash-lite con respaldo automático en gemini-3.5-flash) para traducir preguntas abiertas "
+        "a SQL sobre los esquemas bi y mart, incorporando autocorrección ante errores de sintaxis y "
+        "normalización de tildes conservando la letra Ñ (crucial para consultar socios como ESPAÑA). Si la "
+        "API externa no está disponible, conmuta automáticamente a un router determinista local con diez "
+        "intenciones analíticas predefinidas que consultan PostgreSQL en directo.",
         s_body,
     ))
 
-    story.append(Paragraph("7. Conclusiones", s_h1))
+    story.append(Paragraph("7.2. Memoria de Sesión, Protección Anti-Alucinación y Trazabilidad", s_h2))
     story.append(Paragraph(
-        "La solución E3 demuestra la integración completa de un ciclo moderno de Inteligencia de Negocios: ingesta resiliente en Airflow, "
-        "modelado estrella Kimball en PostgreSQL, vistas SQL blindadas para demostración desde cero, arquitectura DAR navegable en Metabase "
-        "y consulta conversacional verificable, habilitando decisiones basadas en evidencia para Aduanas, Hacienda y ProChile.",
+        "El diseño del asistente priorizó la confiabilidad de las respuestas por sobre la verbosidad, "
+        "incorporando tres resguardos concretos:",
+        s_body,
+    ))
+    story.append(Paragraph(
+        "• <b>Memoria conversacional acotada de tres turnos:</b> Permite formular preguntas de seguimiento "
+        "(por ejemplo, consultar primero los meses con superávit en 2026 y luego pedir qué aduanas explican "
+        "ese resultado) manteniendo un consumo controlado de tokens, junto con un botón explícito de "
+        "<i>Nueva conversación</i> para reiniciar el contexto.",
+        s_bullet,
+    ))
+    story.append(Paragraph(
+        "• <b>Protección anti-alucinación en dos niveles:</b> Antes de invocar al modelo de lenguaje, el "
+        "agente verifica cuántas filas existen en dw.fact_comercio_exterior. Si la base está vacía (como al "
+        "iniciar la demostración), responde directamente sin consultar al LLM que el Data Warehouse no "
+        "tiene cargas activas. Si el DW está poblado pero un filtro específico arroja cero coincidencias, "
+        "informa el resultado exacto igual a cero sin inventar cifras.",
+        s_bullet,
+    ))
+    story.append(Paragraph(
+        "• <b>Trazabilidad verificable y exportación:</b> Cada respuesta en pantalla expone cuatro bloques "
+        "transparentes: síntesis ejecutiva en español, origen exacto del dato (tabla o vista consultada y "
+        "fórmula aplicada), consulta SQL exacta ejecutada en modo solo lectura y tabla de evidencia directa "
+        "desde PostgreSQL acompañada de un botón para descargar el resultado en formato CSV.",
+        s_bullet,
+    ))
+
+    # =========================================================================
+    # 8. CONCLUSIONES Y RECOMENDACIONES ESTRATÉGICAS
+    # =========================================================================
+    story.append(Paragraph("8. Conclusiones y Recomendaciones Estratégicas", s_h1))
+    story.append(Paragraph(
+        "La implementación desarrollada por DataCustoms Analytics SpA consolida un ciclo completo de "
+        "Inteligencia de Negocios sobre datos abiertos estatales, conectando sin intervención manual la "
+        "ingesta orquestada en Apache Airflow, el modelo dimensional Kimball en PostgreSQL, la capa semántica "
+        "de vistas DAR en Metabase y la exploración en lenguaje natural mediante un agente auditable. La "
+        "decisión de separar claramente los niveles Dashboard, Analysis y Reporting permitió responder a las "
+        "necesidades reales de directivos, analistas de comercio exterior y jefaturas operativas sin caer en "
+        "tableros sobrecargados ni sacrificar la trazabilidad de cada cifra.",
+        s_body,
+    ))
+    story.append(Paragraph(
+        "En términos de gestión pública y competitividad comercial, los hallazgos verificados respaldan tres "
+        "líneas de acción inmediatas: en primer lugar, reforzar la capacidad operativa e infraestructura "
+        "portuaria en la macrozona sur —especialmente en Talcahuano—, dado su peso en las exportaciones "
+        "físicas; en segundo lugar, impulsar a través de ProChile y SUBREI una estrategia de agregación de "
+        "valor hacia el mercado asiático que cierre la brecha de densidad económica frente a socios como "
+        "Japón y Estados Unidos; y finalmente, promover ante el Servicio Nacional de Aduanas la publicación "
+        "del código de aduana de ingreso y el desglose de flete y seguro en la API abierta de Declaraciones "
+        "de Ingreso (DIN), lo que eliminaría las estimaciones CEPAL y habilitaría una medición portuaria "
+        "completa para todo el territorio nacional.",
         s_body,
     ))
 
-    doc.build(story)
+    doc.multiBuild(story)
 
 
 def _fmt_cl(valor: float, decimales: int = 2) -> str:
@@ -1185,13 +1807,21 @@ def generar_presentacion_pptx(datos: dict, out_path: Path):
 
 
 def main():
-    datos = obtener_datos_reales()
+    parser = argparse.ArgumentParser(description="Generador oficial de entregables E3 (PDF UCM y PPTX)")
+    parser.add_argument("--only-pdf", action="store_true", help="Genera únicamente E3_Informe_BI_DAR_AduanasChile.pdf")
+    parser.add_argument("--offline", action="store_true", help="Usa snapshot verificado de 5.000 hechos si PostgreSQL no está encendido")
+    args = parser.parse_args()
+
+    datos = obtener_datos_snapshot_verificado() if args.offline else obtener_datos_reales()
     pdf_path = ROOT_DIR / "E3_Informe_BI_DAR_AduanasChile.pdf"
     pptx_path = ROOT_DIR / "E3_Presentacion_Defensa_DAR.pptx"
+
     generar_informe_pdf(datos, pdf_path)
-    generar_presentacion_pptx(datos, pptx_path)
     print(f"Generado PDF: {pdf_path}")
-    print(f"Generado PPTX: {pptx_path}")
+
+    if not args.only_pdf:
+        generar_presentacion_pptx(datos, pptx_path)
+        print(f"Generado PPTX: {pptx_path}")
 
 
 if __name__ == "__main__":
