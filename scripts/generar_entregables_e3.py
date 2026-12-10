@@ -911,7 +911,7 @@ def generar_informe_pdf(datos: dict, out_path: Path):
     ))
     story.append(Spacer(1, 8))
 
-    story.append(Paragraph("6.3. Limitaciones de Origen, Gobernanza y Efecto del Nodo 0 en KPI 03", s_h2))
+    story.append(Paragraph("6.3. Limitaciones de Origen y Gobernanza de Datos", s_h2))
     story.append(Paragraph(
         "Un análisis serio exige transparentar las limitaciones propias de las fuentes gubernamentales para "
         "que ningún decisor malinterprete un gráfico. En lugar de maquillar carencias de la API, nuestra "
@@ -929,13 +929,11 @@ def generar_informe_pdf(datos: dict, out_path: Path):
         s_num,
     ))
     story.append(Paragraph(
-        "2. <b>Explicación técnica del efecto del Nodo 0 en KPI 03 (60,8% frente a 22,84%):</b> Cuando el "
-        "Data Warehouse contiene únicamente exportaciones (solo dag_02 ejecutado), el denominador nacional es "
-        "de ~444.658 toneladas y Talcahuano representa el 60,8% de la carga exportada. Al incorporar el flujo "
-        "de importaciones DIN (~738.866 toneladas asignadas al nodo 0), el denominador nacional asciende a "
-        f"{ton_tot} toneladas y la participación real de Talcahuano sobre el total nacional se ajusta a "
-        f"{talc_pct}%. El nodo 0 se oculta del ranking visual de puertos físicos para no distorsionar la "
-        "comparativa, pero se mantiene en el denominador para evitar falsas alertas de cuello de botella.",
+        "2. <b>Tratamiento del Nodo 0 en el cálculo de KPI 03:</b> Para medir la concentración física real sin "
+        "distorsionar la comparativa entre puertos, las operaciones asignadas al nodo 0 (SIN INFORMACION) se "
+        f"excluyen del ranking visual de aduanas físicas, pero se mantienen en el denominador nacional ({ton_tot} "
+        f"toneladas). De esta forma, Talcahuano registra una participación verificada de {talc_pct}% sobre el "
+        "total nacional, evitando sobreestimar artificialmente el peso de los puertos exportadores.",
         s_num,
     ))
     story.append(Paragraph(

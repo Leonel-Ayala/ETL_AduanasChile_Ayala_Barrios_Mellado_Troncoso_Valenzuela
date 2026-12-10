@@ -1,220 +1,208 @@
-# GUION COMPLETO DE DEFENSA – EVALUACIÓN 3 (BI DAR + DEMO EN VIVO)
+# GUION DE DEFENSA – EVALUACIÓN 3 (BI DAR + DEMO EN VIVO)
 **Asignatura:** INF-522 Gestión Informática II | Universidad Católica del Maule  
-**Herramienta BI:** Metabase Open Source v0.65 (Docker, puerto `3000`) + PostgreSQL 15 + Apache Airflow 2.9  
 **Integrantes:** Leonel Ayala · Luis Barrios · Leonardo Mellado · Alan Troncoso · Héctor Valenzuela  
-**Duración objetivo:** **9 min 30 seg** (dentro del rango `8–10 minutos` sugerido en la pauta + preguntas individuales)  
-**Ponderación clave:** **Presentación grupal (25%) + Preguntas individuales (35%) = 60% de la nota en vivo** (+1,0 pt desafío opcional Agente Conversacional).
+**Duración objetivo:** **9 minutos** (rango pauta: `8–10 min` + preguntas individuales)  
+**Ponderación:** **Presentación grupal (25%) + Preguntas individuales (35%) = 60% en vivo** (+1,0 pt Agente Conversacional).
 
 ---
 
-## 1. Checklist Obligatorio ANTES de Entrar a la Presentación (¡Crítico!)
+## 1. Antes de Entrar a la Sala (Checklist Rápido)
 
-La pauta exige explícitamente: *"al momento de presentar, todas las vistas del BI deben estar vacías"*. Ejecutar en este orden exacto antes de proyectar:
+La pauta exige empezar con **todas las vistas del BI vacías**. Hacer esto antes de proyectar:
 
-1. Verificar que Docker Desktop y los 5 contenedores estén activos (`docker ps`):
-   - `aduanas-postgres-dw` (`5433:5432`)
-   - `aduanas-airflow-webserver` (`8080`) y `aduanas-airflow-scheduler`
-   - `aduanas-metabase-bi` (`3000`)
-   - `aduanas-bi-agent` (`8501`)
-2. **Vaciar la base de datos antes de proyectar:**
+1. Confirmar los 5 contenedores arriba (`docker ps`): PostgreSQL (`5433`), Airflow (`8080`), Metabase (`3000`) y Agente BI (`8501`).
+2. Vaciar la base de datos:
    ```powershell
    python scripts/preparar_demo_vacia.py --incluir-auditoria
    ```
-3. Dejar abiertas **3 pestañas en el navegador** (y el PowerPoint `E3_Presentacion_Defensa_DAR.pptx` en pantalla completa):
-   - **Pestaña 1:** Metabase Dashboard D (`http://localhost:3000/dashboard/5`) mostrando *"No results"* en todas las tarjetas (`0` filas, `0` errores SQL).
-   - **Pestaña 2:** Apache Airflow (`http://localhost:8080`) listo para disparar `dag_01_etl_importaciones` y `dag_02_etl_exportaciones`.
-   - **Pestaña 3:** Agente Conversacional BI (`http://localhost:8501`) mostrando `PostgreSQL en vivo · 0 hechos cargados`.
+3. Dejar abiertas **3 pestañas** en el navegador (más el PowerPoint `E3_Presentacion_Defensa_DAR.pptx`):
+   - **Pestaña 1:** Metabase Dashboard D (`http://localhost:3000/dashboard/5`) — vacío, sin errores.
+   - **Pestaña 2:** Airflow (`http://localhost:8080`) — listo para correr `dag_01` y `dag_02`.
+   - **Pestaña 3:** Agente BI (`http://localhost:8501`) — mostrando `0 hechos cargados`.
 
 ---
 
-## 2. Distribución Equilibrada de Slides, Tiempos y Responsables
+## 2. Reparto de Láminas y Tiempos
 
-| Slide | Tema de la Lámina | Responsable | Tiempo | Qué ocurre en pantalla |
+| Slide | Tema | Quién habla | Tiempo | Qué muestra en pantalla |
 | :---: | :--- | :--- | :---: | :--- |
-| **1–2** | Portada · Problema de Gestión y Continuidad E2 → E3 | **Leonel Ayala** | 1:00 | Presentación del equipo, salto del DW de E2 a BI DAR y justificación de Metabase (sin Power BI). |
-| **3** | 3 Perfiles de Usuarios, Consumo y Decisiones | **Luis Barrios** | 0:50 | Ejecutivo (D), Power User (A + Agente), Operativo/Visualizador (R + descarga). |
-| **4–5** | Arquitectura BI, Capa SQL `bi.*` y Catálogo de 5 KPIs | **Héctor Valenzuela** | 1:30 | Flujo Docker, rol `bi_reader` solo lectura, cero secretos, 6 vistas `bi.*`, `max_active_runs=1` y tabla de 5 KPIs. |
-| **6** | **DEMO 1:** Vistas Vacías (`0` filas) → ETL en Vivo | **Leonel Ayala** | 1:20 | Mostrar Metabase vacío → Disparar `dag_01` y `dag_02` en Airflow → Refrescar Metabase poblado en vivo. |
-| **7** | **DEMO 2A:** Nivel D (Dashboard Ejecutivo) → Click a Analysis | **Alan Troncoso** | 1:20 | 6 tarjetas macro, semáforo `🟢/🟡/🔴`, Tendencia 2026, escalas desde 0, Click Behavior hacia Nivel A y 6 filtros. |
-| **8** | **DEMO 2B:** Nivel A (banderas/flujos) → Nivel R (Reporting) | **Leonardo Mellado** | 1:10 | `A2`/`A4` sin doble conteo, salto a Nivel R (`R1` fichas vivas, `R2` descarga CSV/XLSX, `R3` `etl_audit`). |
-| **9** | Hallazgos Reales Verificados y Limitaciones | **Leonardo Mellado** | 0:55 | Talcahuano (`22,84%` vs `60,8%` por Nodo `0`), China (`$943,47/t`) vs Japón/EE.UU. y `9%` CEPAL. |
-| **10** | **DEMO 3:** Agente Conversacional BI (+1 pt) | **Leonel Ayala** | 1:00 | Consulta en lenguaje natural + pregunta de seguimiento (memoria 3 turnos), SQL `SELECT`, origen y CSV. |
-| **11–12** | Conclusiones, Lecciones y Cierre (`GRACIAS`) | **Luis Barrios** | 0:30 | Síntesis de valor estratégico, lecciones de operación BI y apertura a preguntas. |
+| **1–2** | Portada y paso de E2 a E3 | **Leonel Ayala** | 0:55 | Por qué pasamos del Data Warehouse a un BI en Metabase (sin Power BI). |
+| **3** | 3 tipos de usuarios | **Luis Barrios** | 0:50 | Ejecutivo (D), Analista/Power User (A + Agente), Operativo (R). |
+| **4–5** | Cómo se conectan los datos y los 5 KPIs | **Héctor Valenzuela** | 1:20 | Flujo desde la API hasta Metabase, usuario solo lectura y los 5 KPIs. |
+| **6** | **DEMO 1:** BI vacío → Carga en vivo | **Leonel Ayala** | 1:15 | Metabase en 0 → Correr Airflow → Refrescar Metabase con 5.000 datos. |
+| **7** | **DEMO 2A:** Dashboard (D) → Analysis (A) | **Alan Troncoso** | 1:15 | Tarjetas macro, semáforo, tendencia 2026, clic hacia Analysis y filtros. |
+| **8–9** | **DEMO 2B:** Reporting (R) + Hallazgos | **Leonardo Mellado** | 1:50 | Fichas vivas, descarga Excel/CSV, auditoría ETL y 3 hallazgos reales. |
+| **10** | **DEMO 3:** Agente Conversacional (+1 pt) | **Leonel Ayala** | 0:55 | 2 preguntas seguidas en vivo (con memoria), SQL visible y CSV. |
+| **11–12** | Conclusiones y cierre | **Luis Barrios** | 0:40 | Impacto real del proyecto y cierre para preguntas. |
 
 ---
 
-## 3. Guion Literal Palabra por Palabra (Slide 1 a Slide 12)
+## 3. Guion Directo por Lámina (Fácil de Explicar y Memorizar)
 
-### SLIDE 1 y SLIDE 2 — Portada, Problema de Gestión y Continuidad E2 → E3
-- **Habla:** **Leonel Ayala** (`1:00 min`)
-- **Acción en pantalla:** Proyectar Slide 1 (Portada) y pasar a Slide 2 tras presentar al equipo.
-- **Guion exacto:**
-  > *"Buenos días profesores Natalia Morales y Sebastián Farías. Somos el equipo de DataCustoms Analytics: Luis Barrios, Leonardo Mellado, Alan Troncoso, Héctor Valenzuela y quien les habla, Leonel Ayala. Hoy presentamos nuestra solución de Business Intelligence para la Evaluación 3, aplicada al comercio exterior del Servicio Nacional de Aduanas de Chile."*
+### SLIDES 1 y 2 — Portada y de la E2 a la E3
+- **Habla:** **Leonel Ayala** (`0:55`)
+- **En pantalla:** Slide 1 (Portada) → pasa a Slide 2.
+- **Qué decir:**
+  > *"Buenos días profesores. Somos Luis Barrios, Leonardo Mellado, Alan Troncoso, Héctor Valenzuela y quien les habla, Leonel Ayala. Hoy presentamos nuestra solución de Business Intelligence para el comercio exterior de Aduanas de Chile.*
   >
   > *(Pasa a Slide 2)*
   >
-  > *"En la Evaluación 2 dejamos funcionando un pipeline ETL desacoplado en Apache Airflow que extrae declaraciones reales de importación DIN y exportación DUS desde datos.gob.cl, las limpia y las carga en un Data Warehouse Kimball en PostgreSQL junto con cinco tablas de indicadores. Sin embargo, tener los datos en la base no resuelve el problema de gestión si los decisores siguen dependiendo de consultas manuales o planillas sueltas.*
+  > *En la Evaluación 2 construimos la parte de ingeniería: un proceso automático en Airflow que trae datos reales de importaciones y exportaciones desde datos.gob.cl y los guarda ordenados en PostgreSQL. Pero guardar datos no sirve de mucho si para tomar una decisión alguien tiene que abrir SQL o armar un Excel a mano.*
   >
-  > *En esta Evaluación 3 cerramos esa brecha construyendo un producto de BI conectado en vivo a PostgreSQL bajo la metodología DAR —Dashboard, Analysis y Reporting— usando Metabase Open Source en Docker, respetando la exclusión de Power BI, sin archivos exportados manualmente y sin credenciales en el código. Ahora le doy el pase a Luis, quien explicará los perfiles de usuario que guiaron el diseño."*
+  > *Por eso en esta Evaluación 3 construimos una plataforma de BI conectada en vivo a nuestra base de datos, usando Metabase —tal como sugiere la pauta, sin Power BI—, ordenada en tres niveles: Dashboard, Analysis y Reporting, sin claves expuestas en el código. Ahora Luis les explica para quiénes diseñamos esta solución."*
 
 ---
 
-### SLIDE 3 — Perfiles de Usuarios, Consumo y Decisiones
-- **Habla:** **Luis Barrios** (`0:50 min`)
-- **Acción en pantalla:** Proyectar Slide 3 señalando las tres tarjetas de perfiles.
-- **Guion exacto:**
-  > *"Gracias Leonel. Para no caer en un tablero único sobrecargado, diseñamos la solución en torno a tres perfiles concretos de usuario, cada uno con un nivel DAR específico:*
+### SLIDE 3 — Los 3 Perfiles de Usuarios
+- **Habla:** **Luis Barrios** (`0:50`)
+- **En pantalla:** Slide 3.
+- **Qué decir:**
+  > *"Gracias Leonel. Como no todos en una institución necesitan ver lo mismo, diseñamos la herramienta para tres usuarios concretos:*
   >
-  > *Primero, el perfil **Ejecutivo** —el Director Nacional de Aduanas o la Subsecretaría de Hacienda—, que consume información macro al cierre mensual en el **Nivel D (Dashboard)** para saber si existe superávit o déficit global, qué aduanas lideran y cómo evoluciona la tendencia 2026, apoyando decisiones de presupuesto portuario y recaudación.*
+  > *Primero, el **Ejecutivo** —como el Director de Aduanas o Hacienda—, que entra una vez al mes al **Dashboard (Nivel D)** para ver en pocos segundos si el país tuvo superávit o déficit y cómo va el año, para decidir presupuestos e inversión portuaria.*
   >
-  > *Segundo, el **Power User** —un analista senior de ProChile o SUBREI—, que trabaja semanal o mensualmente en el **Nivel A (Analysis)** y en el **Agente Conversacional**, cruzando seis filtros para investigar por qué China rinde menos valor por tonelada que Estados Unidos o Japón, y así enfocar misiones comerciales hacia bienes con mayor valor agregado.*
+  > *Segundo, el **Analista o Power User** —en ProChile o SUBREI—, que usa **Analysis (Nivel A)** y nuestro **Agente Conversacional** para cruzar filtros y entender por qué vendemos más barato por tonelada a China que a Estados Unidos o Japón, y así enfocar mejor nuestras exportaciones.*
   >
-  > *Y tercero, el **Usuario Operativo o Visualizador** —un jefe de terminal portuario o CAMPORT—, que necesita el detalle auditable del **Nivel R (Reporting)** para monitorear congestión bajo el umbral del 40%, revisar costos logísticos y descargar registros en CSV o Excel para gestión en terreno. Dejo ahora a Héctor con la arquitectura y los cinco KPIs."*
+  > *Y tercero, el **Usuario Operativo** —como un jefe de puerto o CAMPORT—, que necesita el detalle de **Reporting (Nivel R)** para revisar si algún puerto se está saturando, controlar costos de flete y descargar las tablas en Excel o CSV. Ahora Héctor les muestra cómo se conectan los datos y cuáles son nuestros cinco indicadores."*
 
 ---
 
-### SLIDE 4 y SLIDE 5 — Arquitectura BI, Capa SQL y Catálogo de 5 KPIs
-- **Habla:** **Héctor Valenzuela** (`1:30 min`)
-- **Acción en pantalla:** Proyectar Slide 4 (diagrama de flujo) y luego pasar a Slide 5 (tabla de 5 KPIs).
-- **Guion exacto:**
-  > *"Gracias Luis. En la lámina 4 se observa cómo fluyen los datos de punta a punta dentro de una misma red privada de Docker Compose: las APIs de datos.gob.cl ingresan por Apache Airflow hacia las capas raw, staging, dw y mart en PostgreSQL 15.*
+### SLIDES 4 y 5 — Conexión de Datos y los 5 KPIs
+- **Habla:** **Héctor Valenzuela** (`1:20`)
+- **En pantalla:** Slide 4 (diagrama) → pasa a Slide 5 (tabla de KPIs).
+- **Qué decir:**
+  > *"Gracias Luis. Todo corre en Docker en una misma red local: Airflow trae los datos desde datos.gob.cl, los limpia y los deja en PostgreSQL. Sobre esa base creamos seis vistas listas para Metabase, donde separamos claramente las exportaciones de las importaciones para que nunca se mezclen ni se cuenten dos veces.*
   >
-  > *Para la capa de BI creamos el esquema semántico `bi` en `sql/03_vistas_bi_dar.sql`, con seis vistas que centralizan los cálculos y aíslan las columnas `exportaciones_fob_usd`, `importaciones_cif_usd` e `intercambio_comercial_usd` para evitar cualquier doble conteo. Además, ni Metabase ni el Agente usan el superusuario `postgres`: ambos se conectan mediante el rol dedicado `bi_reader`, restringido únicamente a permisos `SELECT`, con todas las claves aisladas en `.env`. Y en Airflow configuramos `dag_03_indicadores_mart` con `max_active_runs=1` para serializar el recálculo si los flujos de importación y exportación terminan al mismo tiempo.*
+  > *Por seguridad, ni Metabase ni el Agente entran como administrador a la base de datos: ambos usan un usuario especial llamado `bi_reader` que solo puede leer datos, y todas las contraseñas están guardadas fuera del repositorio, en un archivo local `.env`. Además, ordenamos la ejecución en Airflow para que si importaciones y exportaciones terminan al mismo tiempo, los KPIs se calculen uno tras otro sin chocar.*
   >
   > *(Pasa a Slide 5)*
   >
-  > *Sobre esa capa servimos los cinco indicadores de gestión verificables: **KPI 01** de Balanza Comercial y Cobertura por Aduana con meta de cobertura mayor o igual al 100%; **KPI 02** de Incidencia del Costo Logístico sobre CIF con meta menor o igual al 10% en vía marítima; **KPI 03** de Concentración de Carga con umbral de alerta sobre el 40%; **KPI 04** de Densidad de Valor Exportado con meta de 1.200 dólares por tonelada; y **KPI 05** de Participación de Socios con alerta de sobreexposición sobre el 35%. Ahora volvemos con Leonel para la primera demostración en vivo."*
+  > *Con eso medimos cinco indicadores clave: **KPI 01**, balanza comercial y cobertura por aduana (meta 100% o más); **KPI 02**, peso del flete y seguro sobre las importaciones (meta bajo 10% en vía marítima); **KPI 03**, concentración de carga física por puerto (alerta sobre 40%); **KPI 04**, valor exportado por tonelada (meta 1.200 dólares o más); y **KPI 05**, dependencia por país socio (alerta sobre 35%). Ahora Leonel hace la primera demostración en vivo."*
 
 ---
 
-### SLIDE 6 — DEMO EN VIVO PARTE 1: Vistas Vacías (`0` filas) → ETL en Vivo
-- **Habla:** **Leonel Ayala** (`1:20 min`)
-- **Acción en pantalla:**
-  1. Mostrar brevemente Slide 6.
-  2. Cambiar a **Pestaña 1 (Metabase `/dashboard/5`)**: mostrar todas las tarjetas en *"No results"* (`0` filas, sin errores SQL).
-  3. Cambiar a **Pestaña 2 (Airflow `localhost:8080`)**: disparar `dag_01_etl_importaciones` y `dag_02_etl_exportaciones` (que gatillan automáticamente `dag_03_indicadores_mart`).
-  4. Esperar a que finalicen en verde (`SUCCESS`), volver a **Pestaña 1 (Metabase)** y presionar **Refrescar** para mostrar las 5.000 operaciones y todos los gráficos poblándose en vivo.
-- **Guion exacto:**
-  > *"Cumpliendo el protocolo de demostración obligatoria, todas las vistas de nuestro BI están completamente vacías. Como pueden ver en Metabase, las 21 tarjetas devuelven cero filas de manera limpia, sin errores de división por cero ni excepciones SQL, gracias a que nuestras vistas `bi.*` aplican `COALESCE`, `NULLIF` y control de conteo.*
+### SLIDE 6 — DEMO 1: Base Vacía → Carga en Vivo con Airflow
+- **Habla:** **Leonel Ayala** (`1:15`)
+- **En pantalla:**
+  1. Mostrar **Metabase (`/dashboard/5`)** vacío (`No results`, sin errores).
+  2. Pasar a **Airflow (`localhost:8080`)** y disparar `dag_01_etl_importaciones` y `dag_02_etl_exportaciones`.
+  3. Esperar que terminen en verde (incluyendo `dag_03_indicadores_mart`), volver a **Metabase** y presionar **Refrescar**.
+- **Qué decir:**
+  > *"Tal como pide la pauta, partimos con el BI completamente vacío. Si miran Metabase, ninguna tarjeta falla ni muestra errores: todas responden limpio en cero porque nuestras vistas están preparadas para no dividirse por cero cuando no hay datos.*
   >
-  > *(Cambia a Airflow y dispara `dag_01` y `dag_02`)*
+  > *(Cambia a Airflow y dispara los dos DAGs)*
   >
-  > *Ahora disparamos en tiempo real los DAGs de importaciones DIN y exportaciones DUS en Airflow. Mientras extraen las 2.500 declaraciones por flujo —5.000 en total—, ambos encadenan automáticamente a `dag_03_indicadores_mart`, que recalcula las cinco tablas del Data Mart de forma serializada.*
+  > *Ahora ejecutamos en vivo los procesos de importaciones y exportaciones en Airflow. Cada uno trae 2.500 declaraciones reales desde la API del Gobierno —5.000 en total— y al terminar disparan automáticamente el cálculo de los cinco KPIs.*
   >
-  > *(Cuando quedan en verde, vuelve a Metabase y presiona refrescar)*
+  > *(Cuando terminan en verde, vuelve a Metabase y refresca)*
   >
-  > *Refrescamos el navegador en Metabase y vemos cómo el tablero ejecutivo se puebla al instante desde PostgreSQL: 688,25 millones en exportaciones FOB, 752,28 millones en importaciones CIF, saldo neto de -64,03 millones, 91,49% de cobertura y 5.000 declaraciones únicas. Le doy el pase a Alan para recorrer el Nivel D y el salto hacia Analysis."*
+  > *Refrescamos Metabase y al instante aparecen los datos reales: 688 millones en exportaciones, 752 millones en importaciones, un saldo de -64 millones y las 5.000 declaraciones cargadas. Ahora Alan les muestra cómo se navega desde el Dashboard hasta Analysis."*
 
 ---
 
-### SLIDE 7 — DEMO EN VIVO PARTE 2A: Nivel D (Dashboard Ejecutivo) → Nivel A (Analysis)
-- **Habla:** **Alan Troncoso** (`1:20 min`)
-- **Acción en pantalla:**
-  1. Mostrar Slide 7 brevemente o trabajar directamente en **Metabase `/dashboard/5`**.
-  2. Señalar las 6 tarjetas macro, el **Semáforo Ejecutivo (`🟢/🟡/🔴`)**, la **Tendencia Mensual 2026** y los 5 gráficos KPI (ejes desde `0` y líneas de meta/alerta).
-  3. Hacer **clic en un gráfico** (ej. `KPI 04` o `KPI 01`) para demostrar el **Click Behavior** saltando directamente a **Nivel A (`/dashboard/6`)**.
-  4. Aplicar 1 o 2 filtros en Nivel A (ej. `País Socio = CHINA` o `Aduana = TALCAHUANO`) y mostrar cómo se recalculan `A1`, `A3` y `A5`.
-- **Guion exacto:**
-  > *"Gracias Leonel. Aquí en el **Nivel D (Dashboard Ejecutivo)** priorizamos que un directivo entienda el estado del país en menos de diez segundos: arriba tenemos las seis tarjetas macro en formato compacto, seguidas del Semáforo Ejecutivo que resume los cinco KPIs con señales visuales de cumplimiento —rojo en cobertura por el déficit global, amarillo mixto en valor agregado y verde en costos logísticos, concentración y diversificación.*
+### SLIDE 7 — DEMO 2A: Dashboard Ejecutivo (D) → Analysis (A)
+- **Habla:** **Alan Troncoso** (`1:15`)
+- **En pantalla:**
+  1. En **Metabase `/dashboard/5`**, señalar las 6 tarjetas de arriba, el **Semáforo**, la **Tendencia 2026** y los 5 gráficos KPI.
+  2. Hacer **clic en un gráfico** (ej. `KPI 04`) para saltar automático a **Analysis (`/dashboard/6`)**.
+  3. Aplicar 1 filtro (ej. `País Socio = CHINA` o `Aduana = TALCAHUANO`) y mostrar cómo cambian los gráficos.
+- **Qué decir:**
+  > *"Gracias Leonel. Este es el **Nivel D, el Dashboard Ejecutivo**. Está pensado para que una jefatura entienda todo de un vistazo: arriba los seis números globales, al centro el semáforo que avisa en rojo dónde hay déficit, en amarillo dónde hay resultados mixtos y en verde lo que cumple la meta.*
   >
-  > *Aplicamos buenas prácticas de visualización: todas las barras y la tendencia mensual 2026 parten en cero sin escalas truncadas, evitamos gráficos circulares en magnitudes comparativas y cada KPI incorpora su línea punteada de meta o alerta.*
+  > *Cuidamos las buenas prácticas visuales: todos los gráficos parten desde cero para no exagerar diferencias, usamos barras en vez de tortas para comparar mejor, y cada indicador tiene su línea punteada de meta o alerta.*
   >
-  > *(Hace clic en un gráfico para saltar a Nivel A `/dashboard/6`)*
+  > *(Hace clic sobre un gráfico para saltar a `/dashboard/6`)*
   >
-  > *Cuando el ejecutivo detecta una alerta —por ejemplo, China bajo la meta de 1.200 dólares por tonelada—, hace clic directamente sobre el gráfico y navega al **Nivel A (Analysis Exploratorio)**. Aquí el Power User cuenta con seis filtros combinables: Mes, Aduana, País Socio, Tipo de Flujo, Vía de Transporte y Registros Atípicos.*
-  >
-  > *(Aplica filtro `País Socio = CHINA` o `Aduana = TALCAHUANO`)*
-  >
-  > *Al filtrar, se actualizan en conjunto la serie mensual `A1`, el ranking de densidad exportadora `A3` y las barras horizontales por vía de transporte `A5`. Ahora Leonardo continuará con las tablas de auditoría, el Nivel R y los hallazgos."*
+  > *Si el ejecutivo quiere investigar una alerta, hace clic en el gráfico y pasa directo a **Analysis (Nivel A)**. Aquí el analista tiene seis filtros arriba —mes, aduana, país, flujo, vía de transporte y registros atípicos—. Por ejemplo, si filtramos por China o por Talcahuano, se actualizan al tiro la evolución del año, la tabla por zona y las barras por vía de transporte. Ahora Leonardo muestra Reporting y los hallazgos principales."*
 
 ---
 
-### SLIDE 8 y SLIDE 9 — DEMO EN VIVO PARTE 2B (Nivel R) + Hallazgos y Limitaciones
-- **Habla:** **Leonardo Mellado** (`2:05 min` totales: `1:10` demo Nivel R + `0:55` Slide 9)
-- **Acción en pantalla:**
-  1. En **Nivel A (`/dashboard/6`)**, señalar brevemente `A2` (zonas y origen de aduana con flujos aislados) y `A4` (banderas de gobernanza).
-  2. Hacer clic en la barra superior **`R: Reporting y Descarga`** (`/dashboard/7`).
-  3. Mostrar `R1` (Fichas oficiales vivas de los 5 KPIs), `R2` (Detalle granular con el botón de descarga **CSV / Excel `.xlsx` / JSON**) y `R3` (Bitácora `etl_audit` con la corrida recién ejecutada en vivo).
-  4. Volver al PowerPoint en **Slide 9 (Hallazgos y Limitaciones)**.
-- **Guion exacto:**
-  > *"Gracias Alan. Antes de pasar a Reporting, en Analysis destacamos `A2` y `A4`, que separan los flujos FOB y CIF sin doble conteo y transparentan nuestras banderas de gobernanza: aduana estimada, montos estimados y registros atípicos.*
-  >
-  > *(Hace clic en la barra superior hacia `R: Reporting y Descarga`)*
-  >
-  > *Usando la barra de navegación DAR pasamos al **Nivel R (Reporting y Exportación)**, orientado al perfil operativo y auditoría. Aquí tenemos tres respaldos vivos: `R1` con las fichas oficiales de los cinco KPIs —fórmula, fuente, responsable y decisión—, `R2` con el detalle granular de hasta mil operaciones filtrables y listas para descargar en CSV, Excel o JSON con un clic, y `R3` con la bitácora `public.etl_audit`, donde ya aparece registrada la carga que acabamos de ejecutar en Airflow con cero por ciento de nulos.*
+### SLIDES 8 y 9 — DEMO 2B: Reporting (R) + Hallazgos Reales
+- **Habla:** **Leonardo Mellado** (`1:50`)
+- **En pantalla:**
+  1. En Metabase, clic en la barra superior hacia **`R: Reporting y Descarga`** (`/dashboard/7`).
+  2. Mostrar `R1` (fichas de los 5 KPIs), `R2` (detalle descargable en **CSV / Excel**) y `R3` (bitácora de la carga recién hecha en Airflow).
+  3. Volver al PowerPoint en **Slide 9**.
+- **Qué decir:**
+  > *"Gracias Alan. Desde la misma barra superior pasamos a **Reporting (Nivel R)**, que es el respaldo para auditoría y trabajo en terreno. Aquí vemos tres cosas: primero, las fichas vivas de los cinco KPIs con su fórmula, fuente, responsable y decisión; segundo, el detalle de operaciones listo para filtrar y descargar en Excel o CSV con un clic; y tercero, el registro de auditoría de Airflow, donde ya aparece la carga que acabamos de ejecutar en vivo con cero por ciento de nulos.*
   >
   > *(Vuelve a Slide 9)*
   >
-  > *En cuanto a hallazgos reales y limitaciones, destacamos tres puntos clave: primero, **Talcahuano** lidera las exportaciones físicas con 311,45 millones FOB y 270.352 toneladas, representando el **22,84%** nacional, lejos del umbral crítico del 40%. Aquí es importante aclarar el efecto del **Nodo 0**: como la API pública DIN no informa puerto de ingreso ni desglosa flete y seguro, las importaciones se agrupan en el Nodo `0` con la estimación estándar CEPAL del 9% (`8%` flete + `1%` seguro); por eso, con solo exportaciones Talcahuano marca 60,8%, pero al incorporar el total nacional baja a 22,84% real, evitando falsas alertas.*
+  > *¿Qué descubrimos realmente con estos datos? Tres hallazgos concretos:*
   >
-  > *Segundo, en valor agregado (**KPI 04**), **China** es nuestro mayor comprador en volumen, pero el único del Top 10 bajo la meta con **943,47 dólares por tonelada**, frente a **Japón** (3.071) o **Estados Unidos** (2.108), lo que indica a ProChile la oportunidad de diversificar hacia bienes elaborados. Y tercero, nuestra canasta es diversificada: ningún socio supera el 35% (China marca **16,98%**). Ahora Leonel mostrará el desafío opcional del Agente Conversacional."*
+  > *Primero, **Talcahuano** es el puerto físico líder con 311 millones exportados y el **22,84%** de la carga nacional, bien por debajo de la alerta del 40%, o sea hoy no hay cuello de botella. Aquí es importante transparentar una limitación del origen: la API pública de importaciones no trae el puerto de entrada ni separa flete y seguro; en vez de inventar puertos, esas importaciones quedan en el Nodo `0` (Sin Información) con la estimación estándar CEPAL del 9%, y ese volumen se mantiene en el total nacional para que el porcentaje de cada puerto físico sea real.*
+  >
+  > *Segundo, en valor por tonelada, **China** es nuestro mayor comprador en monto, pero el único del Top 10 bajo la meta con **943 dólares por tonelada**, muy lejos de **Japón** (3.071) o **Estados Unidos** (2.108). Esto muestra una oportunidad clara para que ProChile impulse productos con más valor agregado hacia Asia.*
+  >
+  > *Y tercero, nuestra canasta comercial está bien diversificada: ningún país supera el 35% de dependencia; China lidera con **16,98%**. Ahora Leonel cierra las demos con el Agente Conversacional."*
 
 ---
 
-### SLIDE 10 — DEMO EN VIVO PARTE 3: Agente Conversacional BI (+1 Punto)
-- **Habla:** **Leonel Ayala** (`1:00 min`)
-- **Acción en pantalla:**
-  1. Cambiar a **Pestaña 3 (`http://localhost:8501`)** (refrescar para que muestre `PostgreSQL en vivo · 5000 hechos cargados`).
-  2. Hacer **Pregunta 1** (ej.): `¿En qué meses de 2026 Chile tuvo superávit comercial y de cuánto fue el saldo?`
-  3. Mostrar los 4 bloques: respuesta en español, **Origen y Trazabilidad**, **SQL ejecutado (`SELECT`)** y **Tabla de evidencia + botón Descargar CSV**.
-  4. Hacer **Pregunta 2 de seguimiento** (demostrando memoria de 3 turnos): `¿Y qué aduana explica principalmente ese superávit en abril?`
-  5. *(Si hay tiempo o lo piden, hacer Pregunta 3 rápida de seguridad o KPI 04, ej.: `Compara el valor por tonelada exportada entre China y Estados Unidos`).*
-- **Guion exacto:**
-  > *"Como desafío opcional integramos un **Agente Conversacional BI** en el puerto 8501, enlazado directamente desde la barra superior de Metabase. Funciona conectado en vivo a PostgreSQL mediante el mismo rol `bi_reader` en modo estrictamente `readonly=True`, validando que solo se ejecuten sentencias `SELECT` o `WITH` y bloqueando cualquier consulta sobre credenciales o archivos de configuración.*
+### SLIDE 10 — DEMO 3: Agente Conversacional BI (+1 Punto)
+- **Habla:** **Leonel Ayala** (`0:55`)
+- **En pantalla:**
+  1. Pasar a **Pestaña 3 (`http://localhost:8501`)** y refrescar (`5000 hechos cargados`).
+  2. Pregunta 1: `¿En qué meses de 2026 Chile tuvo superávit comercial y de cuánto fue el saldo?`
+  3. Mostrar los 4 bloques: respuesta, origen del dato, consulta SQL y tabla con botón **Descargar CSV**.
+  4. Pregunta 2 (seguimiento con memoria): `¿Y qué aduana explica principalmente ese superávit en abril?`
+- **Qué decir:**
+  > *"Para el desafío opcional conectamos un **Agente Conversacional** directo a nuestra base de datos, usando el mismo usuario de solo lectura. Así un directivo puede preguntar en español normal sin saber SQL.*
   >
-  > *Opera con motor dual —Gemini con respaldo determinista local sin internet—, incorpora protección anti-alucinación (si el DW está vacío no invoca al modelo, y si un filtro da cero filas lo informa sin inventar datos) y mantiene memoria acotada de tres turnos.*
+  > *(Ejecuta Pregunta 1)*
   >
-  > *(Ejecuta Pregunta 1 y luego Pregunta 2 de seguimiento)*
+  > *Le preguntamos en qué meses de 2026 hubo superávit. El agente genera la consulta SQL, la ejecuta en vivo en PostgreSQL y responde con datos reales —destacando abril con +90 millones—. Además siempre muestra de qué tabla sacó el dato, qué consulta corrió y deja descargar la evidencia en CSV.*
   >
-  > *Como ven, ante la primera pregunta el agente consulta en vivo la vista analítica, identifica los cuatro meses con superávit —destacando abril con +90,13 millones—, explica exactamente qué vista y fórmula utilizó, expone el SQL ejecutado y permite descargar la evidencia en CSV. Luego, con una pregunta de seguimiento usando la memoria de sesión, profundiza en la aduana que explica ese mes sin repetir el contexto. Le cedo la palabra a Luis para el cierre."*
+  > *(Ejecuta Pregunta 2 de seguimiento)*
+  >
+  > *Y como guarda memoria de las últimas tres preguntas, puedo preguntarle al tiro qué aduana explica abril sin repetir todo el contexto. Además está protegido: si la base está vacía no inventa nada, bloquea cualquier intento de pedir contraseñas y tiene un modo local de respaldo si fallara internet. Le doy el pase a Luis para las conclusiones."*
 
 ---
 
-### SLIDE 11 y SLIDE 12 — Conclusiones y Cierre (`GRACIAS`)
-- **Habla:** **Luis Barrios** (`0:30 min`)
-- **Acción en pantalla:** Proyectar Slide 11 y finalizar en Slide 12 (`GRACIAS`).
-- **Guion exacto:**
-  > *"Para cerrar, nuestra solución cumple el ciclo completo desde el ETL hasta la decisión: para el negocio, entrega evidencia accionable para invertir en terminales del Biobío, elevar el valor agregado hacia Asia y solicitar a Aduanas publicar puerto y flete en la API DIN; y para la operación de BI, demuestra estabilidad real desde cero filas hasta cinco mil operaciones en vivo, con conexión reproducible, cero Power BI y cero credenciales expuestas.*
+### SLIDES 11 y 12 — Conclusiones y Cierre
+- **Habla:** **Luis Barrios** (`0:40`)
+- **En pantalla:** Slide 11 → pasa a Slide 12 (`GRACIAS`).
+- **Qué decir:**
+  > *"Para cerrar, lo más valioso de este proyecto es que logramos unir todo el camino desde el dato crudo hasta la decisión real, sin pasos manuales y con total transparencia.*
+  >
+  > *A nivel de negocio, los datos dejan tres recomendaciones concretas: priorizar inversión portuaria en la zona de Talcahuano por su peso exportador, enfocar a ProChile en vender productos con mayor valor agregado hacia Asia para cerrar la brecha con China, y pedir a Aduanas que publique el puerto y el costo de flete en su API de importaciones para tener visibilidad completa del país.*
+  >
+  > *Y a nivel técnico, acabamos de demostrar en vivo que la solución parte estable desde cero, se actualiza sola desde Airflow, respeta las buenas prácticas visuales en los tres niveles DAR, protege la base con solo lectura y responde preguntas auditables en lenguaje natural.*
   >
   > *(Pasa a Slide 12)*
   >
-  > *Muchas gracias por su atención. Quedamos atentos a sus preguntas y al KPI que deseen revisar en detalle."*
+  > *Muchas gracias por su atención. Quedamos atentos a sus preguntas y al KPI que quieran revisar en vivo."*
 
 ---
 
-## 4. Protocolo Exacto para el Punto 2 de la Demo Obligatoria (KPI al Azar)
+## 4. Guía Rápida para el KPI al Azar (Punto 2 de la Demo)
 
-> *"El docente seleccionará un KPI y solicitará: explicar su decisión asociada, identificar su usuario, mostrar la fórmula y fuente, navegar de Dashboard a Analysis y Reporting, e interpretar un hallazgo con una acción recomendada."*
+Si los profesores eligen cualquier KPI del 1 al 5, seguir siempre estos **4 pasos**:
 
-Ante cualquier KPI que elijan los profesores, **sigan estos 4 pasos exactos en pantalla**:
-
-1. **En Dashboard (D · `/dashboard/5`):** Señalar el gráfico del KPI elegido y su fila en el Semáforo Ejecutivo.
-2. **Saltar a Analysis (A · `/dashboard/6`):** Hacer clic en el gráfico y aplicar un filtro pertinente (`País`, `Aduana`, `Mes` o `Tipo de Flujo`) para mostrar la causa.
-3. **Saltar a Reporting (R · `/dashboard/7`):** Mostrar `R1 · Fichas Oficiales de los 5 KPIs` (donde se leen **Fórmula, Fuente, Periodicidad, Meta, Usuario Responsable y Decisión**) y el botón de descarga **CSV / Excel** en `R2`.
-4. **Cerrar con Hallazgo + Acción según el KPI elegido:**
-   - **KPI 01 (Balanza y Cobertura):** Cobertura nacional `91,49%` (déficit de `-$64,03M`); importaciones DIN se concentran en Nodo `0` (`$752,28M`) y puertos físicos como Talcahuano (`$311,45M`) son exportadores puros (`cobertura = NULL`). *Acción:* Priorizar inversión en terminales del Biobío y solicitar a Aduanas publicar código de puerto en API DIN.
-   - **KPI 02 (Costo Logístico sobre CIF):** `9,00%` en vías Marítima (`<=10%`) y Terrestre (`<=15%`) bajo estándar CEPAL (`8%` flete + `1%` seguro, `montos_estimados = TRUE`). *Acción:* CAMPORT puede usar esta línea base para auditar sobrecostos frente a tarifas reales en terminales concesionados.
-   - **KPI 03 (Concentración de Carga):** Talcahuano lidera con `22,84%` (`270.352 t`) bajo la alerta del `40%` (`0` cuellos de botella). *Acción:* Mantener planificación actual y monitorear estacionalidad en el Biobío sin riesgo inmediato de colapso.
-   - **KPI 04 (Densidad de Valor USD/t):** `109` de `126` países cumplen `>= 1.200 USD/t`, pero China (`$943,47/t`) es el único del Top 10 bajo meta frente a Japón (`$3.071,39/t`) y EE.UU. (`$2.108,16/t`). *Acción:* ProChile y SUBREI deben enfocar misiones en Asia hacia alimentos procesados, salmón y vino embotellado.
-   - **KPI 05 (Participación de Socios):** China `16,98%`, EE.UU. `15,80%`, Brasil `13,19%`, Argentina `12,62%` — todos bajo el umbral de sobreexposición (`35%`). *Acción:* Mantener diversificación multilateral entre Asia, Norteamérica, Mercosur y Europa.
+1. **En Dashboard (D):** Mostrar el gráfico del KPI y su estado en el Semáforo.
+2. **En Analysis (A):** Hacer clic en el gráfico y poner un filtro (`País`, `Aduana` o `Mes`) para ver qué lo explica.
+3. **En Reporting (R):** Mostrar en `R1` la ficha completa (**fórmula, fuente, usuario y decisión**) y el botón **Excel/CSV** en `R2`.
+4. **Decir el hallazgo + acción en una frase:**
+   - **KPI 01:** Cobertura nacional `91,49%` (déficit de `-$64M`), con Talcahuano liderando exportaciones (`$311M`) y las importaciones DIN agrupadas en Nodo `0`. *Acción:* Invertir en terminales del Biobío y pedir a Aduanas el puerto en la API DIN.
+   - **KPI 02:** Costo logístico de `9,00%` en marítima y terrestre (cumple metas `<=10%` y `<=15%`) usando el estándar CEPAL (`8%` flete + `1%` seguro). *Acción:* Usarlo como base para revisar sobrecostos en tarifas navieras.
+   - **KPI 03:** Talcahuano lidera con `22,84%` de la carga nacional, lejos de la alerta del `40%`. *Acción:* Mantener la dotación actual sin riesgo de saturación inmediata.
+   - **KPI 04:** China rinde `$943/t` (bajo la meta de `$1.200/t`) frente a Japón (`$3.071/t`) y EE.UU. (`$2.108/t`). *Acción:* Impulsar desde ProChile productos elaborados (salmón, vino, agroindustria) hacia Asia.
+   - **KPI 05:** China (`16,98%`), EE.UU. (`15,80%`) y Brasil (`13,19%`) están lejos del límite del `35%`. *Acción:* Mantener la diversificación de mercados.
 
 ---
 
-## 5. Banco de Preguntas Individuales (35% de la Nota — Dominar Todos)
+## 5. Preguntas Individuales Posibles (Respuestas Claras y Cortas)
 
-1. **¿Por qué eligieron Metabase y no Power BI o el HTML de la E2?**  
-   *Respuesta:* Power BI está prohibido en la pauta y un HTML estático no permite filtros ad-hoc ni navegación DAR. Metabase está sugerido en la pauta, es Open Source, corre en Docker junto a PostgreSQL, se aprovisiona por API REST y permite D, A y R con exportación CSV/XLSX/JSON/PDF.
-2. **¿Cómo garantizan que el BI parta vacío sin errores SQL?**  
-   *Respuesta:* Las 6 vistas de `sql/03_vistas_bi_dar.sql` usan `COALESCE`, `NULLIF` y `WHERE total_operaciones > 0`. Con `scripts/preparar_demo_vacia.py --incluir-auditoria` vaciamos las tablas y las 21 tarjetas responden `0` filas limpiamente hasta que Airflow carga los datos.
-3. **¿Cómo evitan exponer credenciales en el código?**  
-   *Respuesta:* Todas las claves están en `.env` (ignorado por Git). Ni Metabase ni el Agente usan `postgres`: ambos operan con el rol `bi_reader`, que solo tiene `SELECT` sobre `dw`, `mart`, `bi` y `public.etl_audit`.
-4. **¿Por qué Japón aparece primero en `KPI 04` y no China?**  
-   *Respuesta:* Porque `KPI 04` mide **densidad de valor (`USD/Ton`)**, no volumen total (ese es `KPI 05`). Toma los Top 10 destinos por monto FOB y los ordena por dólares por tonelada: Japón paga `$3.071,39/t` (alto valor agregado) mientras China compra mucho volumen a `$943,47/t` (commodities).
-5. **¿Por qué Talcahuano marca `60,8%` con solo `dag_02` y baja a `22,84%` con ambos DAGs?**  
-   *Respuesta:* Porque `KPI 03` divide las toneladas de cada puerto físico entre el **total nacional (`DUS + DIN`)**. Con solo exportaciones DUS el denominador es `~444.658 t` (`60,8%`). Al sumar las importaciones DIN (`~738.866 t` en Nodo `0`), el denominador sube a `1.183.524,45 t` y Talcahuano queda en `22,84%` real. Ocultamos el Nodo `0` del gráfico físico, pero lo conservamos en el denominador para no inflar falsamente a los puertos.
-6. **¿Por qué la vía `AEREA` aparece en `A5` pero no en `KPI 02`?**  
-   *Respuesta:* Porque `KPI 02` solo evalúa **Importaciones DIN** (donde países limítrofes son `TERRESTRE` y el resto `MARITIMA`), mientras que la carga `AEREA` (`40.474,1 t`) viene de **Exportaciones DUS** despachadas por Aduana 48 (Metropolitana / Aeropuerto AMB), por lo que solo aparece en `A5` que integra ambos flujos.
-7. **¿Cómo evitan el doble conteo entre FOB y CIF en `Analysis`?**  
-   *Respuesta:* La vista `bi.v_dar_analysis_operaciones` separa explícitamente `exportaciones_fob_usd`, `importaciones_cif_usd` e `intercambio_comercial_usd` usando `CASE WHEN tipo_flujo = ...`, impidiendo mezclar montos de exportación e importación en una sola suma.
-8. **¿Cómo evitan que el Agente Conversacional alucine datos o revele secretos?**  
-   *Respuesta:* Antes de llamar a Gemini verifica si `dw.fact_comercio_exterior` tiene filas (si hay `0`, responde directo sin LLM); si un filtro devuelve `0` filas lo informa sin inventar cifras; fuerza `readonly=True` y `statement_timeout=5000` con `bi_reader`, valida solo `SELECT`/`WITH`, bloquea palabras sensibles y siempre muestra el SQL exacto, origen y tabla real.
+1. **¿Por qué usaron Metabase y no Power BI?**  
+   Power BI estaba prohibido en la pauta. Metabase es gratuito, abierto, corre directo en Docker junto a PostgreSQL y nos permitió armar los tres niveles DAR con filtros y descarga a Excel/CSV.
+2. **¿Cómo logran que el BI parta vacío sin caerse?**  
+   Todas las vistas SQL usan protección contra nulos y divisiones por cero (`COALESCE`, `NULLIF`). Cuando vaciamos la base antes de presentar, las 21 tarjetas devuelven 0 filas limpiamente hasta que corre Airflow.
+3. **¿Cómo cuidan la seguridad y las contraseñas?**  
+   Ninguna contraseña está escrita en el código; todo vive en `.env` (que no se sube a Git). Además, Metabase y el Agente se conectan con un usuario `bi_reader` que solo tiene permiso para leer (`SELECT`), nunca para borrar ni modificar.
+4. **¿Por qué Japón sale primero en `KPI 04` y no China?**  
+   Porque `KPI 04` no mide quién compra más volumen (eso es `KPI 05`), sino quién paga más dólares por cada tonelada exportada. Japón paga `$3.071/t` (productos de alto valor), mientras China compra mucho volumen de materias primas a `$943/t`.
+5. **¿Por qué la vía Aérea sale en `Analysis` (`A5`) pero no en `KPI 02`?**  
+   Porque `KPI 02` mide solo importaciones (que llegan por mar o tierra desde países vecinos), mientras que la carga aérea (`40.474 t`) corresponde a exportaciones que salen por el Aeropuerto de Santiago (Aduana Metropolitana), por eso solo aparece en `A5` que junta ambos flujos.
+6. **¿Cómo evitan mezclar exportaciones con importaciones en `Analysis`?**  
+   En nuestra vista principal separamos los montos en columnas distintas (`exportaciones_fob_usd` e `importaciones_cif_usd`), así nunca se suman juntos por error.
+7. **¿Cómo aseguran que el Agente Conversacional no invente datos?**  
+   Antes de responder revisa la base real en modo solo lectura: si está vacía avisa directo sin usar IA; si un filtro da cero resultados lo dice honestamente; bloquea preguntas de contraseñas y siempre muestra el SQL y la tabla real de PostgreSQL.
